@@ -43,3 +43,6 @@ accessible method com/mojang/renderpearl/api/pipeline/RenderPipeline$Builder <in
 
 # ItemPhysics
 accessible field net/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState quads Lnet/minecraft/client/resources/model/geometry/ItemQuads;
+
+# SeedXray#hashMatches: biome zoom seed the server sent (hash of the world seed)
+accessible   field   net/minecraft/world/level/biome/BiomeManager biomeZoomSeed J

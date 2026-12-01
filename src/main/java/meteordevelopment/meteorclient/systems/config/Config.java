@@ -57,6 +57,23 @@ public class Config extends System<Config> {
         .build()
     );
 
+    public final Setting<Boolean> menuWatermark = sgVisual.add(new BoolSetting.Builder()
+        .name("menu-watermark")
+        .description("Shows a faint Vexora mark behind menu screens.")
+        .defaultValue(true)
+        .build()
+    );
+
+    public final Setting<Integer> menuWatermarkOpacity = sgVisual.add(new IntSetting.Builder()
+        .name("menu-watermark-opacity")
+        .description("Opacity of the menu watermark.")
+        .defaultValue(40)
+        .range(0, 255)
+        .sliderRange(0, 120)
+        .visible(menuWatermark::get)
+        .build()
+    );
+
     public final Setting<Boolean> titleScreenCredits = sgVisual.add(new BoolSetting.Builder()
         .name("title-screen-credits")
         .description("Show Meteor credits on title screen")

@@ -28,8 +28,27 @@ public abstract class WTopBar extends WHorizontalList {
 
     @Override
     public void init() {
+        add(new WLogo());
+
         for (Tab tab : Tabs.get()) {
             add(new WTopBarButton(tab));
+        }
+    }
+
+    /** The Vexora mark at the start of the bar, square and as tall as the tab buttons. */
+    protected class WLogo extends WWidget {
+        @Override
+        protected void onCalculateSize() {
+            double size = pad() + theme.textHeight() + pad();
+            width = size;
+            height = size;
+        }
+
+        @Override
+        protected void onRender(GuiRenderer renderer, double mouseX, double mouseY, double delta) {
+            double inset = pad() * 0.5;
+            renderer.quad(x, y, width, height, getButtonColor(false, false));
+            renderer.quad(x + inset, y + inset, width - inset * 2, height - inset * 2, GuiRenderer.VEXORA, getNameColor());
         }
     }
 

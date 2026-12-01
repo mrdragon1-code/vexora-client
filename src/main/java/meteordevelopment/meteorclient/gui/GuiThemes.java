@@ -32,6 +32,7 @@ public class GuiThemes {
     @PreInit
     public static void init() {
         add(new MeteorGuiTheme());
+        add(new MeteorGuiTheme("Vexora Mono", true));
     }
 
     @PostInit
@@ -46,7 +47,7 @@ public class GuiThemes {
             }
         }
 
-        if (theme == null) select("Meteor");
+        if (theme == null) select("Vexora");
     }
 
     public static void add(GuiTheme theme) {

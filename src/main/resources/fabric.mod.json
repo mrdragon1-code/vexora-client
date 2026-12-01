@@ -1,19 +1,17 @@
 {
   "schemaVersion": 1,
-  "name": "Meteor Client",
+  "name": "Vexora Client",
   "id": "meteor-client",
   "version": "${version}",
-  "description": "Based utility mod.",
+  "description": "Vexora Client: utility client with seed-based ore prediction.",
   "authors": [
-    "MineGame159",
-    "squidoodly",
-    "seasnail"
+    "Vexora Client contributors"
+  ],
+  "contributors": [
+    "Based on Meteor Client by MineGame159, squidoodly, seasnail and the Meteor Development team (GPL-3.0)"
   ],
   "contact": {
-    "homepage": "https://meteorclient.com",
-    "issues": "https://github.com/MeteorDevelopment/meteor-client/issues",
-    "sources": "https://github.com/MeteorDevelopment/meteor-client",
-    "discord": "https://meteorclient.com/discord"
+    "discord": "https://discord.gg/meteor-689197705683140636"
   },
   "license": "GPL-3.0",
   "icon": "assets/meteor-client/icon.png",
@@ -37,11 +35,11 @@
   "accessWidener": "meteor-client.classtweaker",
   "custom": {
     "meteor-client:build_number": "${build_number}",
-    "meteor-client:color": "145,61,226",
+    "meteor-client:color": "0,200,170",
     "meteor-client:commit": "${commit}",
     "modmenu": {
       "links": {
-        "modmenu.discord": "https://meteorclient.com/discord"
+        "modmenu.discord": "https://discord.gg/meteor-689197705683140636"
       }
     },
     "badoptimizations:cache_hooks": {

@@ -30,16 +30,6 @@ public class AddonManager {
                 }
 
                 @Override
-                public String getWebsite() {
-                    return "https://meteorclient.com";
-                }
-
-                @Override
-                public GithubRepo getRepo() {
-                    return new GithubRepo("MeteorDevelopment", "meteor-client");
-                }
-
-                @Override
                 public String getCommit() {
                     String commit = MeteorClient.MOD_META.getCustomValue(MeteorClient.MOD_ID + ":commit").getAsString();
                     return commit.isEmpty() ? null : commit;

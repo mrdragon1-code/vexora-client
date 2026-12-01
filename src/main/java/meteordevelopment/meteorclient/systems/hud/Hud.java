@@ -29,7 +29,7 @@ import java.util.*;
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
 public class Hud extends System<Hud> implements Iterable<HudElement> {
-    public static final HudGroup GROUP = new HudGroup("Meteor");
+    public static final HudGroup GROUP = new HudGroup("Vexora");
 
     public boolean active;
     public Settings settings = new Settings();
@@ -132,6 +132,8 @@ public class Hud extends System<Hud> implements Iterable<HudElement> {
         register(CombatHud.INFO);
         register(MapHud.INFO);
         register(KeyboardHud.INFO);
+        register(SeedXrayHud.INFO);
+        register(LogoHud.INFO);
 
         // Default config
         if (isFirstInit) resetToDefaultElements();
@@ -193,14 +195,15 @@ public class Hud extends System<Hud> implements Iterable<HudElement> {
         int h = (int) Math.ceil(HudRenderer.INSTANCE.textHeight(true));
 
         // Top Left
-        add(MeteorTextHud.WATERMARK, 4, 4, XAnchor.Left, YAnchor.Top);
-        add(MeteorTextHud.FPS, 4, 4 + h, XAnchor.Left, YAnchor.Top);
-        add(MeteorTextHud.TPS, 4, 4 + h * 2, XAnchor.Left, YAnchor.Top);
-        add(MeteorTextHud.PING, 4, 4 + h * 3, XAnchor.Left, YAnchor.Top);
-        add(MeteorTextHud.SPEED, 4, 4 + h * 4, XAnchor.Left, YAnchor.Top);
+        add(LogoHud.INFO, 4, 4, XAnchor.Left, YAnchor.Top);
+        add(MeteorTextHud.FPS, 4, 4 + h * 3, XAnchor.Left, YAnchor.Top);
+        add(MeteorTextHud.TPS, 4, 4 + h * 4, XAnchor.Left, YAnchor.Top);
+        add(MeteorTextHud.PING, 4, 4 + h * 5, XAnchor.Left, YAnchor.Top);
+        add(MeteorTextHud.SPEED, 4, 4 + h * 6, XAnchor.Left, YAnchor.Top);
 
         // Top Right
         add(ActiveModulesHud.INFO, -4, 4, XAnchor.Right, YAnchor.Top);
+        add(SeedXrayHud.INFO, 4, 4 + h * 8, XAnchor.Left, YAnchor.Top);
 
         // Bottom Right
         add(MeteorTextHud.POSITION, -4, -4, XAnchor.Right, YAnchor.Bottom);

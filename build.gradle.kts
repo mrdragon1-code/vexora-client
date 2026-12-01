@@ -2,7 +2,6 @@ import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     alias(libs.plugins.fabric.loom)
-    id("maven-publish")
     alias(libs.plugins.errorprone)
 }
 
@@ -87,6 +86,10 @@ dependencies {
 
     compileOnly(libs.baritone)
     compileOnly(libs.modmenu)
+
+    // Bundled mods (jar-in-jar): FerriteCore (MIT) and spark (GPL-3.0-only, compatible with this GPL-3.0 distribution)
+    add("include", "maven.modrinth:ferrite-core:9.0.0-fabric")
+    add("include", "maven.modrinth:spark:1.10.187-fabric")
 
     // Libraries (JAR-in-JAR)
     jij(libs.orbit)
@@ -240,35 +243,25 @@ tasks {
         }
     }
 
+    named<Test>("test") {
+        // The only test source is the OreSimHarness main(), run through the verifyOreSim task.
+        failOnNoDiscoveredTests = false
+    }
+
+    register<JavaExec>("verifyOreSim") {
+        group = "verification"
+        description = "Headless smoke test of the ore simulator on a synthetic world."
+        dependsOn("testClasses")
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass = "meteordevelopment.meteorclient.systems.modules.render.seedxray.OreSimHarness"
+        javaLauncher = project.extensions.getByType<JavaToolchainService>().launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(libs.versions.jdk.get().toInt()))
+        }
+    }
+
     build {
         if (System.getenv("CI")?.toBoolean() == true) {
             dependsOn("javadocJar")
-        }
-    }
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("mavenJava") {
-            from(components["java"])
-            artifactId = "meteor-client"
-
-            version = "${libs.versions.minecraft.get()}-SNAPSHOT"
-        }
-    }
-
-    repositories {
-        maven("https://maven.meteordev.org/snapshots") {
-            name = "meteor-maven"
-
-            credentials {
-                username = System.getenv("MAVEN_METEOR_ALIAS")
-                password = System.getenv("MAVEN_METEOR_TOKEN")
-            }
-
-            authentication {
-                create<BasicAuthentication>("basic")
-            }
         }
     }
 }

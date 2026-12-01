@@ -1,60 +1,46 @@
+# Vexora Client
 
-<p align="center">
-<img src="https://meteorclient.com/icon.png" alt="meteor-client-logo" width="15%"/>
-</p>
+Vexora Client is a Fabric utility client for Minecraft **26.3**, forked from [Meteor Client](https://github.com/MeteorDevelopment/meteor-client) (GPL-3.0). It keeps the upstream module set and adds **Seed XRay**, privacy changes, and its own branding.
 
-<h1 align="center">Meteor</h1>
-<p align="center">A Minecraft Fabric Utility Mod for anarchy servers.</p>
+## Seed XRay
 
-<div align="center">
-    <a href="https://discord.gg/bBGQZvd"><img src="https://img.shields.io/discord/689197705683140636?logo=discord" alt="Discord"/></a>
-    <br>
-    <img src="https://img.shields.io/github/last-commit/MeteorDevelopment/meteor-client" alt="GitHub last commit"/>
-    <img src="https://img.shields.io/github/commit-activity/w/MeteorDevelopment/meteor-client" alt="GitHub commit activity"/>
-    <img src="https://img.shields.io/github/contributors/MeteorDevelopment/meteor-client" alt="GitHub contributors"/>
-    <br>
-    <img src="https://img.shields.io/github/languages/code-size/MeteorDevelopment/meteor-client" alt="GitHub code size in bytes"/>
-    <img src="https://img.shields.io/endpoint?url=https://ghloc.vercel.app/api/MeteorDevelopment/meteor-client/badge?filter=.java$&label=lines%20of%20code&color=blue" alt="GitHub lines of code"/>
-</div>
+Servers with anti-xray (Paper engine modes, Orebfuscator) never send hidden ores to the client, so a normal xray cannot show them. Seed XRay does not read those blocks at all. It replays the game's own ore generation for every loaded chunk from the **world seed** and marks the result, in the Overworld and in the Nether.
 
-## Usage
+What it needs: the world seed of the server (module setting `seed`, remembered per server; in singleplayer the real seed is read automatically).
 
-### Building
-- Clone this repository
-- Run `./gradlew build`
+How it works, and what it cannot do:
 
-### Installation
-Follow the [guide](https://meteorclient.com/faq/installation) on the wiki.
+- The feature order, decoration seeding, placement modifiers, math and vein rules come from the game's own classes in 26.3; only the world access is replaced (`OreSimulator`).
+- It uses the terrain the client already has (caves, air exposure, biomes) and the vanilla built-in worldgen registries. A server that changes worldgen with a datapack is not reproduced.
+- Large noise-based copper and iron veins are reproduced by running the game's own Overworld terrain pass (`VeinTerrain`, setting `simulate-veins`). Structures are not part of that pass.
+- Vein overlaps across chunk borders depend on the order the server generated chunks; chunks are simulated independently. This cannot be resolved from the client.
+- **Seed check:** servers send a hash of the world seed. If it equals the hash of the seed you entered the module shows `seed verified` (certain). Otherwise ores next to air, which servers always send for real, are compared with the prediction and shown as `seed ok 92%`, `seed? 50%` or `seed wrong 3%` (heuristic thresholds, uncalibrated). In singleplayer the real seed is used.
 
-## Contributions
-We will review and help with all reasonable pull requests as long as the guidelines below are met.
+The **Seed XRay HUD element** (HUD editor, on by default while the module is active) shows the seed check, simulation progress, marks per material and the nearest mark.
 
-- The license header must be applied to all java source code files.
-- IDE or system-related files should be added to the `.gitignore`, never committed in pull requests.
-- In general, check existing code to make sure your code matches relatively close to the code already in the project.
-- Favour readability over compactness.
-- If you need help, check out the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html) for a reference.
+Materials (coal, iron, copper, gold, redstone, lapis, diamond, emerald, nether gold, nether quartz, ancient debris) each have their own on/off switch and colour in the module's *Materials* group.
 
-## Bugs and Suggestions
-Bug reports and suggestions should be made in this repo's [issue tracker](https://github.com/MeteorDevelopment/meteor-client/issues) using the templates provided.  
-Please provide as much information as you can to best help us understand your issue and give a better chance of it being resolved.
+## Privacy
 
-## Donations
-All of our work is completely free and non-profit (donations pay only for hosting costs), therefore we are very grateful for all donations made to support us in running our community.  
-Donations can be made via our [website](https://meteorclient.com/donate) and the minimum amount to get donor benefits is €5.  
-You will be rewarded with a role on our Discord server and a customisable in-game cape.  
-⚠️ _Make sure to create a Meteor account and link your Discord and Minecraft accounts to fully experience your rewards._ ⚠️
+- No requests to upstream servers: the online-player ping, the cape lists and the addon commit checks are removed.
+- Discord Rich Presence is no longer switched on at first start.
+- `server-spoof` is switched on at first start: client brand `vanilla`, and the `fabric` / `minecraft:register` channels are not sent.
 
-## Credits
-[Cabaletta](https://github.com/cabaletta) and [WagYourTail](https://github.com/wagyourtail) for [Baritone](https://github.com/cabaletta/baritone)  
-The [Fabric Team](https://github.com/FabricMC) for [Fabric](https://github.com/FabricMC/fabric-loader) and [Yarn](https://github.com/FabricMC/yarn)
+Remaining network use is user-initiated (Microsoft/Mojang login and profile lookups, name history lookups).
 
-## Licensing
-This project is licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). 
+## Build
 
-If you use **ANY** code from the source:
-- You must disclose the source code of your modified work and the source code you took from this project. This means you are not allowed to use code from this project (even partially) in a closed-source and/or obfuscated application.
-- You must state clearly and obviously to all end users that you are using code from this project.
-- Your application must also be licensed under the same license.
+Requires JDK 25 (Gradle can provision it through the foojay resolver once Gradle itself runs on JDK 17+).
 
-*If you have any other questions, check our [FAQ](https://meteorclient.com/faq) or ask in our [Discord](https://meteorclient.com/discord) server.*
+```
+./gradlew build            # jar in build/libs/
+./gradlew verifyOreSim     # headless smoke test of the simulator on a synthetic world
+```
+
+Install: put the jar from `build/libs/` into the `mods` folder of a Fabric 26.3 profile (Fabric Loader 0.19.5 or newer, Fabric API as pulled by the game profile).
+
+## License
+
+GPL-3.0, see `LICENSE`. Source headers keep the original Meteor Development copyright notices; the distribution must stay GPL-3.0 and ship its source.
+
+Discord: https://discord.gg/meteor-689197705683140636

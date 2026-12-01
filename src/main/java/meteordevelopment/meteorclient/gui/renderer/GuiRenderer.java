@@ -42,6 +42,7 @@ public class GuiRenderer {
     public static GuiTexture RESET;
     public static GuiTexture FAVORITE_NO, FAVORITE_YES;
     public static GuiTexture COPY, PASTE;
+    public static GuiTexture VEXORA;
 
     public GuiTheme theme;
 
@@ -77,6 +78,7 @@ public class GuiRenderer {
 
         COPY = addTexture(MeteorClient.identifier("textures/icons/gui/copy.png"));
         PASTE = addTexture(MeteorClient.identifier("textures/icons/gui/paste.png"));
+        VEXORA = addTexture(MeteorClient.identifier("textures/icons/gui/vexora.png"));
 
         TEXTURE = TEXTURE_PACKER.pack();
     }

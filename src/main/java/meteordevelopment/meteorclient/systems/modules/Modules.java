@@ -35,6 +35,7 @@ import meteordevelopment.meteorclient.systems.modules.player.*;
 import meteordevelopment.meteorclient.systems.modules.render.*;
 import meteordevelopment.meteorclient.systems.modules.render.blockesp.BlockESP;
 import meteordevelopment.meteorclient.systems.modules.render.marker.Marker;
+import meteordevelopment.meteorclient.systems.modules.render.seedxray.SeedXray;
 import meteordevelopment.meteorclient.systems.modules.world.*;
 import meteordevelopment.meteorclient.systems.modules.world.Timer;
 import meteordevelopment.meteorclient.utils.Utils;
@@ -543,6 +544,7 @@ public class Modules extends System<Modules> {
         add(new WaypointsModule());
         add(new WeatherChanger());
         add(new Xray());
+        add(new SeedXray());
         add(new Zoom());
     }
 

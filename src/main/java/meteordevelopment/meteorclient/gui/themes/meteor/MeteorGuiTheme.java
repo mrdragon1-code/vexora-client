@@ -90,8 +90,9 @@ public class MeteorGuiTheme extends GuiTheme {
 
     // Colors
 
-    public final Setting<SettingColor> accentColor = color("accent", "Main color of the GUI.", new SettingColor(145, 61, 226));
-    public final Setting<SettingColor> checkboxColor = color("checkbox", "Color of checkbox.", new SettingColor(145, 61, 226));
+    public final Setting<SettingColor> accentColor = color("accent", "Main color of the GUI.", new SettingColor(0, 200, 170));
+    public final Setting<SettingColor> headerColor = color("header", "Color of window headers.", new SettingColor(0, 200, 170));
+    public final Setting<SettingColor> checkboxColor = color("checkbox", "Color of checkbox.", new SettingColor(0, 200, 170));
     public final Setting<SettingColor> plusColor = color("plus", "Color of plus button.", new SettingColor(50, 255, 50));
     public final Setting<SettingColor> minusColor = color("minus", "Color of minus button.", new SettingColor(255, 50, 50));
     public final Setting<SettingColor> favoriteColor = color("favorite", "Color of checked favorite button.", new SettingColor(250, 215, 0));
@@ -170,9 +171,44 @@ public class MeteorGuiTheme extends GuiTheme {
     private final Setting<SettingColor> starscriptAccessedObjects = color(sgStarscript, "starscript-accessed-objects", "Color of accessed objects (before a dot) in Starscript code.", new SettingColor(152, 118, 170));
 
     public MeteorGuiTheme() {
-        super("Meteor");
+        this("Vexora", false);
+    }
+
+    /** @param mono true for the black and white palette; the colour settings stay editable either way */
+    public MeteorGuiTheme(String name, boolean mono) {
+        super(name);
 
         settingsFactory = new DefaultSettingsWidgetFactory(this);
+        if (mono) applyMonoPalette();
+    }
+
+    private void applyMonoPalette() {
+        headerColor.set(new SettingColor(14, 14, 14));
+        accentColor.set(new SettingColor(240, 240, 240));
+        checkboxColor.set(new SettingColor(240, 240, 240));
+        plusColor.set(new SettingColor(215, 215, 215));
+        minusColor.set(new SettingColor(130, 130, 130));
+        favoriteColor.set(new SettingColor(255, 255, 255));
+
+        textColor.set(new SettingColor(255, 255, 255));
+        textSecondaryColor.set(new SettingColor(140, 140, 140));
+        textHighlightColor.set(new SettingColor(255, 255, 255, 70));
+        titleTextColor.set(new SettingColor(255, 255, 255));
+        loggedInColor.set(new SettingColor(225, 225, 225));
+        placeholderColor.set(new SettingColor(255, 255, 255, 30));
+
+        backgroundColor.set(new SettingColor(8, 8, 8, 225), new SettingColor(22, 22, 22, 225), new SettingColor(36, 36, 36, 225));
+        moduleBackground.set(new SettingColor(58, 58, 58));
+        outlineColor.set(new SettingColor(70, 70, 70), new SettingColor(120, 120, 120), new SettingColor(200, 200, 200));
+
+        separatorText.set(new SettingColor(255, 255, 255));
+        separatorCenter.set(new SettingColor(255, 255, 255));
+        separatorEdges.set(new SettingColor(200, 200, 200, 120));
+
+        scrollbarColor.set(new SettingColor(24, 24, 24, 220), new SettingColor(40, 40, 40, 220), new SettingColor(60, 60, 60, 220));
+        sliderHandle.set(new SettingColor(235, 235, 235), new SettingColor(250, 250, 250), new SettingColor(255, 255, 255));
+        sliderLeft.set(new SettingColor(215, 215, 215));
+        sliderRight.set(new SettingColor(45, 45, 45));
     }
 
     private Setting<SettingColor> color(SettingGroup group, String name, String description, SettingColor color) {
@@ -404,6 +440,12 @@ public class MeteorGuiTheme extends GuiTheme {
             normal = color(group, name, "Color of " + name + ".", c1);
             hovered = color(group, "hovered-" + name, "Color of " + name + " when hovered.", c2);
             pressed = color(group, "pressed-" + name, "Color of " + name + " when pressed.", c3);
+        }
+
+        public void set(SettingColor c1, SettingColor c2, SettingColor c3) {
+            normal.set(c1);
+            hovered.set(c2);
+            pressed.set(c3);
         }
 
         public SettingColor get() {
