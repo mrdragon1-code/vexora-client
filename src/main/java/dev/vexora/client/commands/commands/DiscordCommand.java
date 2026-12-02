@@ -13,7 +13,7 @@ import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 
 import java.net.URI;
 
-/** Opens the Vexora Discord server. The invite link is a setting (Config tab, "discord-invite"), empty until it is filled in. */
+/** Opens the Vexora Discord server. The invite link is a setting (Config tab, "discord-invite"). */
 public class DiscordCommand extends Command {
     public DiscordCommand() {
         super("discord", "Opens the Vexora Discord server.");

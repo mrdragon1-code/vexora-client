@@ -24,6 +24,8 @@ import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
 import dev.vexora.client.utils.render.color.Color;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import org.jspecify.annotations.NonNull;
 
 import java.util.List;
 
@@ -50,6 +52,9 @@ public class SeedXrayTab extends Tab {
     }
 
     private static class SeedXrayScreen extends WindowTabScreen {
+        private WTextBox seedBox;
+        private String shownSeed = "";
+        private boolean enterFromSeedBox;
         private WLabel statusLabel;
         private WLabel hintLabel;
         private WTable nearestTable;
@@ -83,7 +88,8 @@ public class SeedXrayTab extends Tab {
             add(theme.horizontalSeparator("1. The seed")).expandX();
 
             WHorizontalList seedRow = add(theme.horizontalList()).expandX().widget();
-            WTextBox seedBox = seedRow.add(theme.textBox(module.seedText(), "world seed (a number or a word)")).minWidth(260).expandX().widget();
+            shownSeed = module.seedText();
+            seedBox = seedRow.add(theme.textBox(shownSeed, "world seed (a number or a word)")).minWidth(260).expandX().widget();
             seedBox.tooltip = "The seed of this world or server. A number, or a word: both work like on the world creation screen.";
 
             WButton apply = seedRow.add(theme.button("Set")).widget();
@@ -93,7 +99,10 @@ public class SeedXrayTab extends Tab {
                 if (!module.isActive()) module.enable();
                 refreshStatus(module);
             };
-            enterAction = apply.action;
+            enterAction = () -> {
+                if (enterFromSeedBox) apply.action.run();
+                enterFromSeedBox = false;
+            };
 
             WHorizontalList buttons = add(theme.horizontalList()).expandX().widget();
             WButton detect = buttons.add(theme.button("Detect automatically")).expandX().widget();
@@ -109,7 +118,8 @@ public class SeedXrayTab extends Tab {
             clear.action = () -> {
                 module.setSeedText("");
                 module.restartAutoDetect();
-                seedBox.set("");
+                shownSeed = "";
+                seedBox.set(shownSeed);
                 refreshStatus(module);
             };
 
@@ -136,6 +146,7 @@ public class SeedXrayTab extends Tab {
             WIntEdit radius = radiusRow.add(theme.intEdit(module.radius(), SeedXray.MIN_RADIUS, SeedXray.MAX_RADIUS, SeedXray.MIN_RADIUS, SeedXray.MAX_RADIUS)).expandX().widget();
             radius.tooltip = "How far around you Seed XRay looks. One chunk is 16 blocks. A bigger radius sees farther but takes more work.";
             radius.action = () -> module.setRadius(radius.get());
+            radius.actionOnRelease = module::refreshNow;
 
             WSection materialsSection = add(theme.section("Choose the ores one by one", true)).expandX().widget();
 
@@ -147,7 +158,7 @@ public class SeedXrayTab extends Tab {
             };
             WButton none = bulk.add(theme.button("Select none")).expandX().widget();
             none.action = () -> {
-                for (OreCategory category : OreCategory.values()) module.setMaterialEnabled(category, false);
+                module.disableAllMaterials();
                 reload();
             };
 
@@ -212,12 +223,24 @@ public class SeedXrayTab extends Tab {
         }
 
         @Override
+        public boolean keyPressed(@NonNull KeyEvent input) {
+            // Read the focus before the key is handled: Enter takes it away from the text box.
+            enterFromSeedBox = seedBox != null && seedBox.isFocused();
+            return super.keyPressed(input);
+        }
+
+        @Override
         public void tick() {
             super.tick();
             if (++ticks % 10 != 0) return;
 
             SeedXray module = Modules.get().get(SeedXray.class);
             refreshStatus(module);
+            // A seed found or changed elsewhere replaces the box, so "Set" never sends back an old text.
+            if (!seedBox.isFocused() && !module.seedText().equals(shownSeed)) {
+                shownSeed = module.seedText();
+                seedBox.set(shownSeed);
+            }
             for (var entry : countLabels.entrySet()) entry.getValue().set(Integer.toString(module.materialCount(entry.getKey())));
         }
 

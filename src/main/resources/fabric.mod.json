@@ -3,14 +3,19 @@
   "name": "Vexora Client",
   "id": "vexora-client",
   "version": "${version}",
-  "description": "Vexora Client: utility client with seed-based ore prediction.",
+  "description": "Client based on Meteor Client, specialized in X-ray: ores predicted from the world seed.",
   "authors": [
     "Vexora Client contributors"
   ],
   "contributors": [
     "Based on Meteor Client by MineGame159, squidoodly, seasnail and the Meteor Development team (GPL-3.0)"
   ],
-  "contact": {},
+  "contact": {
+    "homepage": "https://github.com/mrdragon1-code/vexora-client",
+    "sources": "https://github.com/mrdragon1-code/vexora-client",
+    "issues": "https://github.com/mrdragon1-code/vexora-client/issues",
+    "discord": "https://discord.gg/VZaTYw5uN6"
+  },
   "license": "GPL-3.0",
   "icon": "assets/vexora-client/icon.png",
   "environment": "client",
@@ -36,7 +41,9 @@
     "vexora-client:color": "0,200,170",
     "vexora-client:commit": "${commit}",
     "modmenu": {
-      "links": {}
+      "links": {
+        "modmenu.discord": "https://discord.gg/VZaTYw5uN6"
+      }
     },
     "badoptimizations:cache_hooks": {
       "lightmap": "dev.vexora.client.modintegration.BadOptimizationsHook"

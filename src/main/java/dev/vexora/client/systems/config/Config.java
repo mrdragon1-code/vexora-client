@@ -60,7 +60,7 @@ public class Config extends System<Config> {
     public final Setting<String> discordInvite = sgVisual.add(new StringSetting.Builder()
         .name("discord-invite")
         .description("Invite link of the Vexora Discord server, opened by the .discord command.")
-        .defaultValue("")
+        .defaultValue("https://discord.gg/VZaTYw5uN6")
         .build()
     );
 

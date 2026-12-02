@@ -15,6 +15,8 @@ import dev.vexora.client.gui.tabs.Tabs;
 import dev.vexora.client.gui.tabs.builtin.SeedXrayTab;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.modules.Modules;
+import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
+import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
 import dev.vexora.client.utils.player.PlayerUtils;
 import dev.vexora.client.utils.world.Dimension;
@@ -27,6 +29,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static dev.vexora.client.VexoraClient.mc;
@@ -140,8 +143,15 @@ public final class VexoraSelfTest {
                 log("ground truth computed in " + (System.nanoTime() - start) / 1_000_000 + " ms");
                 int fullRadius = module.radius();
                 module.setRadius(SeedXray.MIN_RADIUS);
+                module.refreshNow();
                 int narrowMarks = module.snapshot().counts().values().stream().mapToInt(Integer::intValue).sum();
                 module.setRadius(fullRadius);
+                List<OreCategory> switchedOn = Arrays.stream(OreCategory.values()).filter(module::isMaterialEnabled).toList();
+                module.applyPreset(OreFilter.ALL);
+                long refreshStart = System.nanoTime();
+                module.refreshNow();
+                log("refresh with every material at radius " + fullRadius + ": " + (System.nanoTime() - refreshStart) / 1_000_000 + " ms");
+                for (OreCategory category : OreCategory.values()) module.setMaterialEnabled(category, switchedOn.contains(category));
                 int wideMarks = module.snapshot().counts().values().stream().mapToInt(Integer::intValue).sum();
                 log("radius: " + narrowMarks + " marks at radius " + SeedXray.MIN_RADIUS + ", " + wideMarks + " at radius " + fullRadius + " -> " + (narrowMarks < wideMarks ? "FOLLOWS THE SLIDER" : "NO CHANGE"));
                 for (String command : new String[]{"seed", "ores diamante", "ores ancient debris", "ores debris", "ores nether", "ores quarzo", "ores diam", "ores nonsense"}) {
@@ -285,6 +295,7 @@ public final class VexoraSelfTest {
                 next(Phase.FINISH);
             }
             case FINISH -> {
+                checkSeedPerWorld(module);
                 log("DONE");
                 try {
                     File file = new File(VexoraClient.FOLDER, "selftest.txt");
@@ -298,6 +309,19 @@ public final class VexoraSelfTest {
             default -> {
             }
         }
+    }
+
+    /** The setting holds another world's seed: activating the module must put this world's own seed back. */
+    private void checkSeedPerWorld(SeedXray module) {
+        boolean wasActive = module.isActive();
+        if (wasActive) module.disable();
+        module.enable();
+        String own = module.seedText();
+        module.disable();
+        module.holdForeignSeedForTest("12345");
+        module.enable();
+        log("seed per world: own='" + own + "', after another world='" + module.seedText() + "' -> " + (own.equals(module.seedText()) ? "RESTORED" : "WRONG"));
+        if (!wasActive) module.disable();
     }
 
     private String originalMode = "survival";
