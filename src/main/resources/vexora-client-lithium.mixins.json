@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "package": "dev.vexora.client.mixin.lithium",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.vexora.client.MixinPlugin",
+  "client": [
+    "ChunkAwareBlockCollisionSweeperMixin",
+    "LithiumEntityCollisionsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

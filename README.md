@@ -18,6 +18,10 @@ How it works, and what it cannot do:
 
 The **Seed XRay HUD element** (HUD editor, on by default while the module is active) shows the seed check, simulation progress, marks per material and the nearest mark.
 
+The **Seed XRay tab** in the GUI top bar gathers it in one page: on/off, the seed box with *Set*, *Detect automatically* and *Forget seed*, every material with its colour, live count and switch, and the nearest predicted ores with coordinates.
+
+Commands: `.seed` (state), `.seed <value>`, `.seed detect`, `.seed clear`; `.ores` and `.ores <material>` list the nearest predicted ores with distance and coordinates; `.discord` opens the invite set in the Config tab. The module also has an optional **proximity alert** that tells you once in chat when a hidden diamond, emerald or ancient debris is within a set distance.
+
 Materials (coal, iron, copper, gold, redstone, lapis, diamond, emerald, nether gold, nether quartz, ancient debris) each have their own on/off switch and colour in the module's *Materials* group.
 
 ## Privacy
@@ -39,8 +43,13 @@ Requires JDK 25 (Gradle can provision it through the foojay resolver once Gradle
 
 Install: put the jar from `build/libs/` into the `mods` folder of a Fabric 26.3 profile (Fabric Loader 0.19.5 or newer, Fabric API as pulled by the game profile).
 
+## Checks
+
+- `gradlew verifyOreSim` runs the simulator and the seed search on a synthetic world.
+- In game, create the file `vexora-client/run-selftest` in the game folder (write `exit` in it to close the game when done) and start a singleplayer world. The client then tests the seed auto-detection through `/seed`, compares the ore prediction with the real blocks of the world, and screenshots the HUD and menu watermark, writing `vexora-client/selftest.txt`.
+
 ## License
 
 GPL-3.0, see `LICENSE`. Source headers keep the original Meteor Development copyright notices; the distribution must stay GPL-3.0 and ship its source.
 
-Discord: https://discord.gg/meteor-689197705683140636
+Discord: set the invite link in the Config tab (discord-invite), then use the .discord command.

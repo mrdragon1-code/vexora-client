@@ -18,3 +18,6 @@ logs
 !.idea/scopes/*
 
 .tools
+
+# Local assistant instructions, not part of the project
+CLAUDE.MD

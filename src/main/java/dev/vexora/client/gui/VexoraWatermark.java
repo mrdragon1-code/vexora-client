@@ -1,0 +1,50 @@
+/*
+ * This file is part of the Vexora Client distribution, a fork of Meteor Client (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development and Vexora Client contributors. Licensed under GPL-3.0.
+ */
+
+package dev.vexora.client.gui;
+
+import dev.vexora.client.VexoraClient;
+import dev.vexora.client.systems.config.Config;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+
+/** Faint Vexora mark behind the widgets of menu screens: right side on the game menu, centred everywhere else. */
+public final class VexoraWatermark {
+    private static final Identifier LOGO = VexoraClient.identifier("textures/vexora_large.png");
+    private static final int TEXTURE_SIZE = 512;
+
+    private VexoraWatermark() {
+    }
+
+    public static void render(Screen screen, GuiGraphicsExtractor graphics) {
+        Config config = Config.get();
+        if (config == null || !config.menuWatermark.get()) return;
+
+        boolean gameMenu = screen instanceof PauseScreen;
+        // The Vexora GUI draws its own backdrop, which already contains the mark.
+        if (screen instanceof WidgetScreen) return;
+        // Inventories, chests and other in-world interfaces keep their own look.
+        if (screen.isInGameUi() && !gameMenu) return;
+
+        int alpha = config.menuWatermarkOpacity.get();
+        if (alpha <= 0) return;
+        int color = (alpha << 24) | 0xFFFFFF;
+
+        int width = screen.width;
+        int height = screen.height;
+
+        // Always centred. The game menu gets a much bigger mark that fills most of the screen.
+        double scale = gameMenu ? 1.0 : 0.62;
+        int size = Mth.clamp((int) (Math.min(width, height) * scale), 96, gameMenu ? 1200 : 420);
+        int x = (width - size) / 2;
+        int y = (height - size) / 2;
+
+        graphics.blit(RenderPipelines.GUI_TEXTURED, LOGO, x, y, 0.0F, 0.0F, size, size, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, color);
+    }
+}

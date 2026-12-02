@@ -87,14 +87,15 @@ dependencies {
     compileOnly(libs.baritone)
     compileOnly(libs.modmenu)
 
-    // Bundled mods (jar-in-jar): FerriteCore (MIT) and spark (GPL-3.0-only, compatible with this GPL-3.0 distribution)
-    add("include", "maven.modrinth:ferrite-core:9.0.0-fabric")
-    add("include", "maven.modrinth:spark:1.10.187-fabric")
+    // Bundled mods (jar-in-jar): FerriteCore (MIT) and spark (GPL-3.0-only, compatible with this GPL-3.0 distribution).
+    // They go through jij so the transitive-library handling below still applies to the other bundled libraries.
+    jij("maven.modrinth:ferrite-core:9.0.0-fabric") { isTransitive = false }
+    jij("maven.modrinth:spark:1.10.187-fabric") { isTransitive = false }
 
     // Libraries (JAR-in-JAR)
     jij(libs.orbit)
     jij(libs.starscript)
-    jij(libs.discord.ipc)
+
     jij(libs.reflections)
     jij(libs.netty.handler.proxy) { isTransitive = false }
     jij(libs.netty.codec.socks) { isTransitive = false }
@@ -143,7 +144,7 @@ listOf("api", "implementation", "include").forEach { configName ->
 }
 
 loom {
-    accessWidenerPath = file("src/main/resources/meteor-client.classtweaker")
+    accessWidenerPath = file("src/main/resources/vexora-client.classtweaker")
 }
 
 fun toMinecraftCompat(version: String): String {
@@ -210,7 +211,7 @@ tasks {
         from(launcher.output)
 
         manifest {
-            attributes["Main-Class"] = "meteordevelopment.meteorclient.Main"
+            attributes["Main-Class"] = "dev.vexora.client.Main"
         }
     }
 
@@ -227,7 +228,7 @@ tasks {
         if (runErrorProne) {
             options.errorprone {
                 check("NullAway", net.ltgt.gradle.errorprone.CheckSeverity.ERROR)
-                option("NullAway:AnnotatedPackages", "meteordevelopment.meteorclient")
+                option("NullAway:AnnotatedPackages", "dev.vexora.client")
                 option("NullAway:JSpecifyMode", "true")
                 // Event handlers are discovered reflectively by Orbit.
                 option("UnusedMethod:ExcludedAnnotations", "meteordevelopment.orbit.EventHandler")
@@ -253,7 +254,7 @@ tasks {
         description = "Headless smoke test of the ore simulator on a synthetic world."
         dependsOn("testClasses")
         classpath = sourceSets.test.get().runtimeClasspath
-        mainClass = "meteordevelopment.meteorclient.systems.modules.render.seedxray.OreSimHarness"
+        mainClass = "dev.vexora.client.systems.modules.render.seedxray.OreSimHarness"
         javaLauncher = project.extensions.getByType<JavaToolchainService>().launcherFor {
             languageVersion.set(JavaLanguageVersion.of(libs.versions.jdk.get().toInt()))
         }

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "Vexora Client",
-  "id": "meteor-client",
+  "id": "vexora-client",
   "version": "${version}",
   "description": "Vexora Client: utility client with seed-based ore prediction.",
   "authors": [
@@ -10,40 +10,36 @@
   "contributors": [
     "Based on Meteor Client by MineGame159, squidoodly, seasnail and the Meteor Development team (GPL-3.0)"
   ],
-  "contact": {
-    "discord": "https://discord.gg/meteor-689197705683140636"
-  },
+  "contact": {},
   "license": "GPL-3.0",
-  "icon": "assets/meteor-client/icon.png",
+  "icon": "assets/vexora-client/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": [
-      "meteordevelopment.meteorclient.MeteorClient"
+      "dev.vexora.client.VexoraClient"
     ],
     "modmenu": [
-      "meteordevelopment.meteorclient.modintegration.ModMenuIntegration"
+      "dev.vexora.client.modintegration.ModMenuIntegration"
     ]
   },
   "mixins": [
-    "meteor-client.mixins.json",
-    "meteor-client-baritone.mixins.json",
-    "meteor-client-indigo.mixins.json",
-    "meteor-client-sodium.mixins.json",
-    "meteor-client-lithium.mixins.json",
-    "meteor-client-metallum.mixins.json"
+    "vexora-client.mixins.json",
+    "vexora-client-baritone.mixins.json",
+    "vexora-client-indigo.mixins.json",
+    "vexora-client-sodium.mixins.json",
+    "vexora-client-lithium.mixins.json",
+    "vexora-client-metallum.mixins.json"
   ],
-  "accessWidener": "meteor-client.classtweaker",
+  "accessWidener": "vexora-client.classtweaker",
   "custom": {
-    "meteor-client:build_number": "${build_number}",
-    "meteor-client:color": "0,200,170",
-    "meteor-client:commit": "${commit}",
+    "vexora-client:build_number": "${build_number}",
+    "vexora-client:color": "0,200,170",
+    "vexora-client:commit": "${commit}",
     "modmenu": {
-      "links": {
-        "modmenu.discord": "https://discord.gg/meteor-689197705683140636"
-      }
+      "links": {}
     },
     "badoptimizations:cache_hooks": {
-      "lightmap": "meteordevelopment.meteorclient.modintegration.BadOptimizationsHook"
+      "lightmap": "dev.vexora.client.modintegration.BadOptimizationsHook"
     }
   },
   "depends": {

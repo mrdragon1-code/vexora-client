@@ -1,0 +1,22 @@
+{
+  "required": false,
+  "package": "dev.vexora.client.mixin.sodium",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.vexora.client.MixinPlugin",
+  "client": [
+    "AbstractBlockRenderContextMixin",
+    "SodiumBlockRendererMixin",
+    "SodiumChunkBuilderMeshingTaskMixin",
+    "SodiumDefaultFluidRendererMixin",
+    "SodiumFluidRendererImplDefaultRenderContextMixin",
+    "SodiumFluidRendererImplMixin",
+    "SodiumLightDataAccessMixin",
+    "SodiumWorldRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixinextras": {
+    "minVersion": "0.5.0"
+  }
+}
