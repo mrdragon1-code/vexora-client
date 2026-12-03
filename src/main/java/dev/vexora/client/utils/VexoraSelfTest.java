@@ -113,6 +113,7 @@ public final class VexoraSelfTest {
     private int[] optionsOff;
     private boolean shotRequested;
     private int resolvedAt = -1;
+    private int chunksSimulated = -1;
     private static boolean exitWhenDone;
     private int shotIndex;
     private int waitTicks;
@@ -236,9 +237,8 @@ public final class VexoraSelfTest {
                 SeedXray.HudSnapshot snapshot = module.snapshot();
                 if (phaseTicks % 100 == 0) log("simulating: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", queued=" + snapshot.chunksPending());
 
-                boolean enough = snapshot.chunksReady() >= 60 && snapshot.chunksPending() == 0;
-                if (enough || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
-                    log("simulation finished: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", marks by material=" + snapshot.counts());
+                if (simulationSettled(snapshot) || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
+                    log("simulation finished:status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", marks by material=" + snapshot.counts());
                     next(Phase.GROUND_TRUTH);
                 }
             }
@@ -399,9 +399,8 @@ public final class VexoraSelfTest {
                 SeedXray.HudSnapshot snapshot = module.snapshot();
                 if (phaseTicks % 100 == 0) log("nether: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", queued=" + snapshot.chunksPending());
 
-                boolean enough = snapshot.chunksReady() >= 60 && snapshot.chunksPending() == 0;
-                if (enough || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
-                    log("nether: simulation finished: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady());
+                if (simulationSettled(snapshot) || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
+                    log("nether: simulation finished:status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady());
                     for (String line : module.groundTruthReport()) log("nether ground truth: " + line);
                     module.refreshNow(); // the simulation can finish before the first periodic refresh
                     log("nether: marks by material=" + module.snapshot().counts());
@@ -921,9 +920,19 @@ public final class VexoraSelfTest {
         int p = shot[y * shotWidth + x];
         return (((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)) / 3;
     }
+    /** Chunks can still arrive after the first ones are simulated: the comparison waits until their number stops growing. */
+    private boolean simulationSettled(SeedXray.HudSnapshot snapshot) {
+        if (snapshot.chunksPending() > 0 || snapshot.chunksReady() != chunksSimulated) {
+            chunksSimulated = snapshot.chunksReady();
+            idleSince = phaseTicks;
+        }
+        return snapshot.chunksReady() >= 60 && phaseTicks - idleSince >= 100;
+    }
+
     private void next(Phase newPhase) {
         phase = newPhase;
         phaseTicks = 0;
+        chunksSimulated = -1;
         lastShot = null;
         shotRequested = false;
     }
