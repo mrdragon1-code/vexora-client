@@ -7,11 +7,10 @@ package dev.vexora.client.utils.player;
 
 import com.mojang.brigadier.StringReader;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
-import dev.vexora.client.VexoraClient;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.mixininterface.IChatHud;
 import dev.vexora.client.pathing.BaritoneUtils;
 import dev.vexora.client.systems.config.Config;
-import dev.vexora.client.utils.PostInit;
 import dev.vexora.client.utils.misc.text.VexoraClickEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.*;
@@ -26,22 +25,24 @@ public class ChatUtils {
     private static final Object2ObjectLinkedOpenHashMap<String, Supplier<Component>> customPrefixes = new Object2ObjectLinkedOpenHashMap<>();
     private static String forcedPrefixClassName;
 
-    private static Component PREFIX;
+    private static Component prefix;
+    private static VexoraStyle prefixStyle;
 
     private ChatUtils() {
     }
 
-    @PostInit
-    public static void init() {
-        PREFIX = Component.empty()
-            .setStyle(Style.EMPTY.applyFormats(ChatFormatting.GRAY))
-            .append("[")
-            .append(Component.literal("Vexora").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(VexoraClient.ADDON.color.getPacked()))))
-            .append("] ");
-    }
-
+    /** The "[Vexora]" in front of the client's messages, with the name in the colour of the chosen style. */
     public static Component getVexoraPrefix() {
-        return PREFIX;
+        VexoraStyle style = VexoraStyle.current();
+        if (style != prefixStyle) {
+            prefixStyle = style;
+            prefix = Component.empty()
+                .setStyle(Style.EMPTY.applyFormats(ChatFormatting.GRAY))
+                .append("[")
+                .append(Component.literal("Vexora").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(style.line))))
+                .append("] ");
+        }
+        return prefix;
     }
 
     /**
@@ -173,7 +174,7 @@ public class ChatUtils {
     private static Component getPrefix() {
         if (customPrefixes.isEmpty()) {
             forcedPrefixClassName = null;
-            return PREFIX;
+            return getVexoraPrefix();
         }
 
         boolean foundChatUtils = false;
@@ -195,16 +196,16 @@ public class ChatUtils {
             }
         }
 
-        if (className == null) return PREFIX;
+        if (className == null) return getVexoraPrefix();
 
         for (var entry : customPrefixes.object2ObjectEntrySet()) {
             if (className.startsWith(entry.getKey())) {
                 Component prefix = entry.getValue().get();
-                return prefix != null ? prefix : PREFIX;
+                return prefix != null ? prefix : getVexoraPrefix();
             }
         }
 
-        return PREFIX;
+        return getVexoraPrefix();
     }
 
     private static MutableComponent formatMsg(String message, ChatFormatting defaultColor) {

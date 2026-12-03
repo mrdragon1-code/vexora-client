@@ -6,6 +6,7 @@
 package dev.vexora.client.systems.hud.elements;
 
 import dev.vexora.client.VexoraClient;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.settings.BoolSetting;
 import dev.vexora.client.settings.ColorSetting;
 import dev.vexora.client.settings.DoubleSetting;
@@ -89,7 +90,7 @@ public class SeedXrayHud extends HudElement {
 
     private final Setting<SettingColor> accentColor = sgBackground.add(new ColorSetting.Builder()
         .name("accent-color")
-        .description("Colour of the title and the panel edge.")
+        .description("Colour of the title and the panel edge. Left at its default, it follows the chosen style.")
         .defaultValue(new SettingColor(0, 200, 170, 255))
         .build()
     );
@@ -115,9 +116,11 @@ public class SeedXrayHud extends HudElement {
         boolean sh = shadow.get();
         double lineHeight = renderer.textHeight(sh, s) + 1;
 
+        Color accent = accentColor.wasChanged() ? accentColor.get() : new Color(0xFF000000 | VexoraStyle.current().line);
+
         // Rows are built first so the box can be sized before anything is drawn.
         java.util.List<Row> rows = new java.util.ArrayList<>();
-        rows.add(new Row("Vexora · Seed XRay", accentColor.get(), null, null));
+        rows.add(new Row("Vexora · Seed XRay", accent, null, null));
         rows.add(new Row("Seed: " + data.status(), new Color(255, 255, 255), null, new Color(0xFF000000 | data.statusRgb())));
 
         if (data.active()) {
@@ -151,7 +154,7 @@ public class SeedXrayHud extends HudElement {
 
         if (background.get()) {
             renderer.quad(x, y, w, h, backgroundColor.get());
-            renderer.quad(x, y, 2, h, accentColor.get());
+            renderer.quad(x, y, 2, h, accent);
         }
 
         double cy = y + PADDING;

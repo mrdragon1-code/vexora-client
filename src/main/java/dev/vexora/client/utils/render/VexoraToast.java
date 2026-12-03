@@ -5,6 +5,7 @@
 
 package dev.vexora.client.utils.render;
 
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.utils.render.color.Color;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.NonNull;
@@ -25,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 import static dev.vexora.client.VexoraClient.mc;
 
 public class VexoraToast implements Toast {
-    private static final int TITLE_COLOR = Color.fromRGBA(0, 200, 170, 255);
     private static final int TEXT_COLOR = Color.fromRGBA(220, 220, 220, 255);
     private static final Identifier TEXTURE = Identifier.parse("toast/advancement");
     private static final long DEFAULT_DURATION = 6000;
@@ -37,6 +38,7 @@ public class VexoraToast implements Toast {
     private final @Nullable ItemStack icon;
     private final @Nullable SimpleSoundInstance customSound;
     private final long duration;
+    private final int titleColor;
 
     // State variables
     private boolean playedSound;
@@ -49,6 +51,7 @@ public class VexoraToast implements Toast {
         this.icon = builder.icon;
         this.customSound = builder.customSound;
         this.duration = builder.duration;
+        this.titleColor = ARGB.opaque(VexoraStyle.current().line);
     }
 
     public static class Builder {
@@ -59,7 +62,7 @@ public class VexoraToast implements Toast {
         private long duration = DEFAULT_DURATION;
 
         public Builder(@NonNull String title) {
-            this.title = Component.literal(title).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(TITLE_COLOR)));
+            this.title = Component.literal(title).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(VexoraStyle.current().line)));
         }
 
         public Builder text(@Nullable String text) {
@@ -118,7 +121,7 @@ public class VexoraToast implements Toast {
             titleY = 7;
         }
 
-        graphics.text(font, title, textX, titleY, TITLE_COLOR, false);
+        graphics.text(font, title, textX, titleY, titleColor, false);
 
         if (icon != null) graphics.item(icon, 8, 8);
     }
