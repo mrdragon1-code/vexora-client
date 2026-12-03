@@ -238,7 +238,7 @@ public final class VexoraSelfTest {
                 if (phaseTicks % 100 == 0) log("simulating: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", queued=" + snapshot.chunksPending());
 
                 if (simulationSettled(snapshot) || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
-                    log("simulation finished:status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", marks by material=" + snapshot.counts());
+                    log("simulation finished: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", marks by material=" + snapshot.counts());
                     next(Phase.GROUND_TRUTH);
                 }
             }
@@ -400,7 +400,7 @@ public final class VexoraSelfTest {
                 if (phaseTicks % 100 == 0) log("nether: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady() + ", queued=" + snapshot.chunksPending());
 
                 if (simulationSettled(snapshot) || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
-                    log("nether: simulation finished:status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady());
+                    log("nether: simulation finished: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady());
                     for (String line : module.groundTruthReport()) log("nether ground truth: " + line);
                     module.refreshNow(); // the simulation can finish before the first periodic refresh
                     log("nether: marks by material=" + module.snapshot().counts());
