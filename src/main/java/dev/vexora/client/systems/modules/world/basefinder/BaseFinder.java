@@ -11,6 +11,7 @@ import dev.vexora.client.events.render.Render3DEvent;
 import dev.vexora.client.events.world.BlockUpdateEvent;
 import dev.vexora.client.events.world.ChunkDataEvent;
 import dev.vexora.client.events.world.TickEvent;
+import dev.vexora.client.pathing.NopPathManager;
 import dev.vexora.client.pathing.PathManagers;
 import dev.vexora.client.renderer.Renderer2D;
 import dev.vexora.client.renderer.ShapeMode;
@@ -20,6 +21,7 @@ import dev.vexora.client.systems.modules.Categories;
 import dev.vexora.client.systems.modules.Module;
 import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Area;
 import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Hidden;
+import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Place;
 import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Terrain;
 import dev.vexora.client.systems.modules.world.basefinder.BaseScanner.ChunkHits;
 import dev.vexora.client.systems.modules.world.basefinder.BaseScanner.Kind;
@@ -31,18 +33,26 @@ import dev.vexora.client.utils.render.RenderUtils;
 import dev.vexora.client.utils.render.VexoraToast;
 import dev.vexora.client.utils.render.color.Color;
 import dev.vexora.client.utils.render.color.SettingColor;
+import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.joml.Vector3d;
@@ -50,6 +60,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Looks through the chunks around the player for the blocks a base is made of, tells where each possible base is, whether it
@@ -74,6 +90,18 @@ public class BaseFinder extends Module {
     private static final int POINTED_AT = 5;
     private static final int HIGHLIGHTED = 500;
     private static final double TITLE_SCALE = 1.5;
+    /** A new place is announced only when no chunk near it has arrived for this long. */
+    private static final int SETTLE_TICKS = 60;
+    /** Blocks of natural ground over a spot that make it underground: a roof has fewer. */
+    private static final int COVER_BLOCKS = 3;
+    private static final int WRITE_TIMEOUT_SECONDS = 10;
+
+    /** One thread for grouping and for writing, which also keeps the writes in order. */
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "Vexora BaseFinder");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private static final Color BANNER = new Color(200, 28, 28, 225);
     private static final Color BANNER_EDGE = new Color(255, 90, 90, 255);
@@ -201,6 +229,8 @@ public class BaseFinder extends Module {
 
     private final LongLinkedOpenHashSet pending = new LongLinkedOpenHashSet();
     private final LongOpenHashSet scanned = new LongOpenHashSet();
+    /** Chunks received lately, with the tick they came in, oldest first. */
+    private final Long2LongLinkedOpenHashMap arrivals = new Long2LongLinkedOpenHashMap();
     private final Color fill = new Color();
     private final Color mark = new Color();
 
@@ -213,6 +243,10 @@ public class BaseFinder extends Module {
     private List<Area> bases = new ArrayList<>();
     private int hiddenVillages, hiddenStructures, ignoredPlaces;
     private int version;
+    private int listed;
+    private long now;
+    private @Nullable Future<BaseAreas.Found> grouping;
+    private @Nullable Future<Boolean> writing;
 
     private boolean changed, reevaluate, unsaved;
     private int quiet, waited, sinceRead, sinceSave;
@@ -252,7 +286,7 @@ public class BaseFinder extends Module {
 
     @Override
     public void onDeactivate() {
-        save();
+        flush();
         forget();
     }
 
@@ -327,17 +361,35 @@ public class BaseFinder extends Module {
         if (file == null) return;
 
         store.chunks.clear();
+        store.places.clear();
         store.alerted.clear();
         scanned.clear();
         center = null;
         banner = null;
+        // A grouping under way is about what has just been thrown away
+        grouping = null;
+        bases = new ArrayList<>();
+        version++;
         contentChanged();
         reevaluate = true;
         save();
     }
 
+    /** Whether Goto can walk there by itself, which needs Baritone. */
+    public static boolean canPath() {
+        return !(PathManagers.get() instanceof NopPathManager);
+    }
+
+    /** Paths to the exact spot, or copies its coordinates when there is nothing that paths. */
     public void goTo(Area area) {
-        PathManagers.get().moveTo(area.point(), false);
+        if (canPath()) {
+            PathManagers.get().moveTo(area.point(), false);
+            return;
+        }
+
+        String coordinates = coordinates(area.point());
+        mc.keyboardHandler.setClipboard(coordinates);
+        info("Coordinates copied: %s. Walking there by itself needs Baritone.", coordinates);
     }
 
     public double distanceTo(Area area) {
@@ -367,6 +419,8 @@ public class BaseFinder extends Module {
     private void onTick(TickEvent.Post event) {
         if (!Utils.canUpdate()) return;
         enterWorld();
+        forgetOldArrivals();
+        if (writing != null && writing.isDone()) collectWrite();
 
         ChunkPos here = mc.player.chunkPosition();
         if (!here.equals(center) || radius.get() != scannedRadius) {
@@ -382,10 +436,19 @@ public class BaseFinder extends Module {
         }
         sinceRead++;
         boolean ready = changed && (pending.isEmpty() && quiet >= QUIET_TICKS || waited >= MAX_WAIT_TICKS);
-        if (reevaluate || ready || sinceRead >= REFRESH_TICKS) evaluate();
-        else if (sinceRead % 10 == 0) sortByDistance();
+        if (grouping != null) {
+            if (grouping.isDone()) takeGrouping(grouping);
+        } else if (reevaluate || ready || sinceRead >= REFRESH_TICKS) {
+            startGrouping();
+        }
+        if (sinceRead % 10 == 0) sortByDistance();
 
         if (unsaved && ++sinceSave >= SAVE_TICKS) save();
+    }
+
+    private void forgetOldArrivals() {
+        now++;
+        while (!arrivals.isEmpty() && now - arrivals.get(arrivals.firstLongKey()) >= SETTLE_TICKS) arrivals.removeFirstLong();
     }
 
     @EventHandler
@@ -395,6 +458,7 @@ public class BaseFinder extends Module {
 
         ChunkPos pos = event.chunk().getPos();
         scanned.remove(pos.pack());
+        arrivals.putAndMoveToLast(pos.pack(), now);
         if (inRange(pos.x(), pos.z())) pending.add(pos.pack());
     }
 
@@ -411,18 +475,12 @@ public class BaseFinder extends Module {
         // A chunk not read yet is read whole when its turn comes
         if (!scanned.contains(key)) return;
 
-        ChunkHits hits = store.chunks.get(key);
-        if (hits == null) {
-            if (after == null) return;
-            hits = new ChunkHits();
-            hits.put(event.pos.asLong(), after);
-            hits.readBiome(mc.level);
-            store.chunks.put(key, hits);
-        } else {
-            if (after == null) hits.blocks.remove(event.pos.asLong());
-            else hits.put(event.pos.asLong(), after);
-            if (hits.blocks.isEmpty()) store.chunks.remove(key);
-        }
+        ChunkHits old = store.chunks.get(key);
+        if (old == null && after == null) return;
+
+        ChunkHits hits = (old == null ? new ChunkHits() : old).with(event.pos.asLong(), after);
+        if (hits.blocks.isEmpty()) store.chunks.remove(key);
+        else store.chunks.put(key, hits);
         contentChanged();
     }
 
@@ -437,10 +495,11 @@ public class BaseFinder extends Module {
         Path current = storeFile();
         if (current.equals(file)) return;
 
-        save();
+        flush();
         forget();
         file = current;
         store = BaseStore.load(current);
+        if (!store.writable) warning("What was found here before cannot be read right now. The file is left as it is, and nothing new is saved until you rejoin.");
         reevaluate = true;
     }
 
@@ -450,6 +509,10 @@ public class BaseFinder extends Module {
         center = null;
         pending.clear();
         scanned.clear();
+        arrivals.clear();
+        grouping = null;
+        writing = null;
+        listed = 0;
         bases = new ArrayList<>();
         hiddenVillages = hiddenStructures = ignoredPlaces = 0;
         changed = reevaluate = unsaved = false;
@@ -506,9 +569,9 @@ public class BaseFinder extends Module {
             return;
         }
 
-        if (old != null) hits.ground = old.ground;
+        if (old != null && old.sameBlocks(hits)) return;
         store.chunks.put(key, hits);
-        if (old == null || !old.sameBlocks(hits)) contentChanged();
+        contentChanged();
     }
 
     private void contentChanged() {
@@ -517,17 +580,44 @@ public class BaseFinder extends Module {
         quiet = 0;
     }
 
+    /** Hands a copy of what is remembered to the worker to be written. */
     private void save() {
-        if (!unsaved || file == null) return;
+        if (!unsaved || file == null || !store.writable) return;
 
-        store.save(file);
+        BaseStore.Saved copy = store.snapshot();
+        Path target = file;
+        writing = WORKER.submit(() -> BaseStore.write(target, copy));
         unsaved = false;
         sinceSave = 0;
     }
 
+    /** Writes what is still unsaved and waits until it is on disk. */
+    private void flush() {
+        collectWrite();
+        save();
+        collectWrite();
+    }
+
+    /** Waits for the write under way, if any; a failed one leaves everything to be written again. */
+    private void collectWrite() {
+        if (writing == null) return;
+
+        Future<Boolean> write = writing;
+        writing = null;
+        try {
+            if (!write.get(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) unsaved = true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            unsaved = true;
+        } catch (ExecutionException | TimeoutException e) {
+            VexoraClient.LOG.error("[VEXORA-BASES] the file was not written", e);
+            unsaved = true;
+        }
+    }
+
     // Judging what was read
 
-    private void evaluate() {
+    private void startGrouping() {
         changed = reevaluate = false;
         waited = sinceRead = 0;
 
@@ -538,45 +628,70 @@ public class BaseFinder extends Module {
         if (kinds.contains(Kind.BED)) kinds.add(Kind.STRAW_BED);
 
         BaseAreas.Rules rules = new BaseAreas.Rules(kinds, requirement.get().groups, hideVillages.get(), hideStructures.get());
+        // Remembered chunks are never changed, only replaced: a copy of the list is enough for the other thread
+        List<ChunkHits> chunks = new ArrayList<>(store.chunks.values());
+        grouping = WORKER.submit(() -> BaseAreas.find(chunks, rules));
+    }
 
-        List<Area> found = new ArrayList<>();
+    private void takeGrouping(Future<BaseAreas.Found> done) {
+        grouping = null;
+        BaseAreas.Found found;
+        try {
+            found = done.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (ExecutionException e) {
+            VexoraClient.LOG.error("[VEXORA-BASES] could not group the blocks found", e.getCause());
+            return;
+        }
+
+        List<Area> shown = new ArrayList<>();
         hiddenVillages = hiddenStructures = ignoredPlaces = 0;
-        for (Area area : BaseAreas.find(store.chunks.values(), rules, this::terrainOf)) {
+        int signature = found.rules().counted().hashCode();
+        for (Area area : found.areas()) {
+            BaseAreas.judge(area, placeOf(area.point()), found);
+
             if (BaseAreas.isCloseTo(area, store.ignored, IGNORE_RANGE)) ignoredPlaces++;
             else if (area.hidden() == Hidden.VILLAGE) hiddenVillages++;
             else if (area.hidden() != null) hiddenStructures++;
-            else found.add(area);
+            else {
+                shown.add(area);
+                signature += area.signature();
+            }
         }
 
-        bases = found;
+        bases = shown;
         sortByDistance();
         announce();
-        version++;
+        // The tab rebuilds its list for a new version, which would swallow a click: only when the list differs
+        if (signature != listed) {
+            listed = signature;
+            version++;
+        }
     }
 
     private void sortByDistance() {
         bases.sort(Comparator.comparingDouble(this::distanceTo));
     }
 
-    private Terrain terrainOf(Area area) {
+    /** What the world says about the spot, or what it said last time when its chunk is gone. */
+    private Place placeOf(BlockPos spot) {
+        long key = spot.asLong();
+        if (!isLoaded(spot.getX(), spot.getZ())) return store.places.getOrDefault(key, Place.UNKNOWN);
+
+        Holder<Biome> biome = mc.level.getBiome(spot);
+        Place place = new Place(terrainOf(spot), biome.is(BiomeTags.HAS_IGLOO), biome.is(Biomes.DEEP_DARK));
+        if (!place.equals(store.places.put(key, place))) unsaved = true;
+        return place;
+    }
+
+    private Terrain terrainOf(BlockPos spot) {
         // Under a ceiling there is no surface to compare with
         if (mc.level.dimensionType().hasCeiling()) return Terrain.UNKNOWN;
 
-        BlockPos point = area.point();
-        ChunkHits hits = store.chunks.get(ChunkPos.pack(point));
-        boolean loaded = isLoaded(point.getX(), point.getZ());
-        if (loaded) {
-            int ground = groundAround(point.getX(), point.getZ());
-            if (ground != ChunkHits.NO_GROUND && ground != hits.ground) {
-                hits.ground = ground;
-                unsaved = true;
-            }
-        }
-        if (hits.ground == ChunkHits.NO_GROUND) return Terrain.UNKNOWN;
-
-        boolean covered = !loaded || mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, point.getX(), point.getZ()) > point.getY() + 4;
-        if (point.getY() < hits.ground - 5 && covered) return Terrain.UNDERGROUND;
-        if (point.getY() >= hits.ground + 20 && (!loaded || floats(point))) return Terrain.SKY;
+        if (isBuried(spot)) return Terrain.UNDERGROUND;
+        if (spot.getY() - 20 >= groundAround(spot.getX(), spot.getZ()) && floats(spot)) return Terrain.SKY;
         return Terrain.SURFACE;
     }
 
@@ -584,26 +699,45 @@ public class BaseFinder extends Module {
         return mc.level.getChunkSource().getChunkNow(x >> 4, z >> 4) != null;
     }
 
-    /** The middle height of the terrain on two circles around the spot, far enough not to be the build itself. */
+    /** Whether there is natural ground over the spot, and not only a roof. */
+    private boolean isBuried(BlockPos spot) {
+        int top = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, spot.getX(), spot.getZ());
+        BlockPos.MutableBlockPos pos = spot.mutable();
+        int cover = 0;
+        for (int y = spot.getY() + 1; y < top; y++) {
+            if (isGround(mc.level.getBlockState(pos.setY(y))) && ++cover >= COVER_BLOCKS) return true;
+        }
+        return false;
+    }
+
+    private static boolean isGround(BlockState state) {
+        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.SUBSTRATE_OVERWORLD) || state.is(BlockTags.SAND)
+            || state.is(BlockTags.TERRACOTTA) || state.is(Blocks.GRAVEL) || state.is(Blocks.END_STONE);
+    }
+
+    /**
+     * A low height of the terrain on two wide circles around the spot: a quarter of the samples are lower, so that a big
+     * platform over some of them does not pass for the ground. {@link Integer#MAX_VALUE} when none can be read.
+     */
     private int groundAround(int x, int z) {
         int[] heights = new int[16];
         int count = 0;
         for (int i = 0; i < heights.length; i++) {
             double angle = i * Math.PI / 4;
-            int distance = i < 8 ? 24 : 40;
+            int distance = i < 8 ? 32 : 48;
             int sampleX = x + (int) Math.round(Math.cos(angle) * distance);
             int sampleZ = z + (int) Math.round(Math.sin(angle) * distance);
             if (isLoaded(sampleX, sampleZ)) heights[count++] = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, sampleX, sampleZ);
         }
-        if (count == 0) return ChunkHits.NO_GROUND;
+        if (count == 0) return Integer.MAX_VALUE;
 
         Arrays.sort(heights, 0, count);
-        return heights[count / 2];
+        return heights[count / 4];
     }
 
     /** Whether there is open air under the floor of the build. */
-    private boolean floats(BlockPos point) {
-        BlockPos.MutableBlockPos pos = point.mutable().move(0, -1, 0);
+    private boolean floats(BlockPos spot) {
+        BlockPos.MutableBlockPos pos = spot.mutable().move(0, -1, 0);
         for (int floor = 0; floor < 8 && !mc.level.getBlockState(pos).isAir(); floor++) pos.move(0, -1, 0);
 
         int air = 0;
@@ -621,7 +755,9 @@ public class BaseFinder extends Module {
         for (Area area : bases) {
             if (BaseAreas.isCloseTo(area, store.alerted, SAME_ALERT_RANGE)) continue;
             if (!isSettled(area.point())) {
+                // Looked at again after another quiet moment
                 changed = true;
+                quiet = 0;
                 continue;
             }
             store.alerted.add(area.point().asLong());
@@ -647,7 +783,8 @@ public class BaseFinder extends Module {
     private boolean isSettled(BlockPos point) {
         for (int x = -SETTLE_CHUNKS; x <= SETTLE_CHUNKS; x++) {
             for (int z = -SETTLE_CHUNKS; z <= SETTLE_CHUNKS; z++) {
-                if (pending.contains(ChunkPos.pack((point.getX() >> 4) + x, (point.getZ() >> 4) + z))) return false;
+                long key = ChunkPos.pack((point.getX() >> 4) + x, (point.getZ() >> 4) + z);
+                if (pending.contains(key) || arrivals.containsKey(key)) return false;
             }
         }
         return true;
@@ -660,7 +797,9 @@ public class BaseFinder extends Module {
 
         MutableComponent message = Component.empty()
             .append(Component.literal("POSSIBLE BASE ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
-            .append(link(coordinates(point), "Go to this spot", ChatFormatting.WHITE, () -> goTo(area)))
+            .append(link(coordinates(point), canPath() ? "Path to this spot" : "Copy the coordinates", ChatFormatting.WHITE, () -> {
+                if (Objects.equals(shownIn, file)) goTo(area);
+            }))
             .append(Component.literal(" (" + where + Math.round(distanceTo(area)) + " blocks): " + contents(area) + " ").withStyle(ChatFormatting.RED))
             .append(link("[Ignore]", "Never report this place again", ChatFormatting.GRAY, () -> {
                 // A line clicked after leaving that world must not mark the same spot in another

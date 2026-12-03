@@ -7,12 +7,7 @@ package dev.vexora.client.systems.modules.world.basefinder;
 
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
-import net.minecraft.tags.BiomeTags;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
@@ -55,31 +50,36 @@ public final class BaseScanner {
         }
     }
 
-    /** The relevant blocks of one chunk, and what was learnt about its surroundings. */
+    /**
+     * The relevant blocks of one chunk. Not changed once it is remembered: the thread that groups them reads it without a lock,
+     * so a change makes a new one.
+     */
     static final class ChunkHits {
-        static final int NO_GROUND = Integer.MIN_VALUE;
-
         /** Packed block position to {@link Kind} ordinal. */
-        final Long2ByteOpenHashMap blocks = new Long2ByteOpenHashMap();
-        boolean igloos, deepDark;
-        /** Height of the terrain around, kept so that a place is still described when its chunks are gone. */
-        int ground = NO_GROUND;
+        final Long2ByteOpenHashMap blocks;
+
+        ChunkHits() {
+            blocks = new Long2ByteOpenHashMap();
+        }
+
+        private ChunkHits(Long2ByteOpenHashMap blocks) {
+            this.blocks = blocks;
+        }
 
         void put(long pos, Kind kind) {
             blocks.put(pos, (byte) kind.ordinal());
         }
 
-        boolean sameBlocks(ChunkHits other) {
-            return blocks.equals(other.blocks);
+        /** @return a copy with the block at the position replaced; no kind takes it out */
+        ChunkHits with(long pos, @Nullable Kind kind) {
+            ChunkHits copy = new ChunkHits(blocks.clone());
+            if (kind == null) copy.blocks.remove(pos);
+            else copy.put(pos, kind);
+            return copy;
         }
 
-        void readBiome(Level level) {
-            for (long packed : blocks.keySet()) {
-                Holder<Biome> biome = level.getBiome(BlockPos.of(packed));
-                igloos = biome.is(BiomeTags.HAS_IGLOO);
-                deepDark = biome.is(Biomes.DEEP_DARK);
-                return;
-            }
+        boolean sameBlocks(ChunkHits other) {
+            return blocks.equals(other.blocks);
         }
     }
 
@@ -132,7 +132,6 @@ public final class BaseScanner {
             }
         }
 
-        hits.readBiome(chunk.getLevel());
         return hits;
     }
 }

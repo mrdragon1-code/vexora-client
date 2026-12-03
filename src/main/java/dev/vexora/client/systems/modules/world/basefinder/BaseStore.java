@@ -7,15 +7,19 @@ package dev.vexora.client.systems.modules.world.basefinder;
 
 import com.google.gson.Gson;
 import dev.vexora.client.VexoraClient;
+import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Place;
+import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Terrain;
 import dev.vexora.client.systems.modules.world.basefinder.BaseScanner.ChunkHits;
+import dev.vexora.client.systems.modules.world.basefinder.BaseScanner.Kind;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.io.Writer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -24,55 +28,89 @@ import java.util.List;
 
 /**
  * What Base Finder remembers about one dimension of one world or server: the relevant blocks of every chunk that has any,
- * the places the user does not want to hear about and the ones already announced.
+ * what the world said about the places found, the spots the user does not want to hear about and the places already
+ * announced.
  */
 final class BaseStore {
     private static final Gson GSON = new Gson();
 
     final Long2ObjectOpenHashMap<ChunkHits> chunks = new Long2ObjectOpenHashMap<>();
+    /** Packed position of a place's spot to what was last seen there. */
+    final Long2ObjectOpenHashMap<Place> places = new Long2ObjectOpenHashMap<>();
     final LongArrayList ignored = new LongArrayList();
     final LongArrayList alerted = new LongArrayList();
+    /** False when the file is there but could not be read: nothing may be written over it. */
+    boolean writable = true;
 
-    private record SavedChunk(long chunk, long[] blocks, byte[] kinds, boolean igloos, boolean deepDark, int ground) {
+    private record SavedChunk(long chunk, long[] blocks, byte[] kinds) {
     }
 
-    private record Saved(List<SavedChunk> chunks, long[] ignored, long[] alerted) {
+    private record SavedPlace(long spot, Terrain terrain, boolean igloos, boolean deepDark) {
     }
 
-    /** @return what the file holds; empty when there is none, or when it cannot be read (it is then set aside) */
+    /** A copy of everything, which another thread can write while the game goes on. */
+    record Saved(List<SavedChunk> chunks, List<SavedPlace> places, long[] ignored, long[] alerted) {
+    }
+
+    /** @return what the file holds; empty when there is none. A damaged file is set aside, an unreadable one left alone. */
     static BaseStore load(Path file) {
-        BaseStore store = new BaseStore();
-        if (!Files.exists(file)) return store;
+        if (!Files.exists(file)) return new BaseStore();
 
-        try (Reader reader = Files.newBufferedReader(file)) {
-            Saved saved = GSON.fromJson(reader, Saved.class);
+        String text;
+        try {
+            text = Files.readString(file);
+        } catch (CharacterCodingException e) {
+            return setAside(file, e);
+        } catch (IOException e) {
+            VexoraClient.LOG.error("[VEXORA-BASES] could not read {}, left as it is", file, e);
+            return untouchable();
+        }
+
+        try {
+            Saved saved = GSON.fromJson(text, Saved.class);
+            BaseStore store = new BaseStore();
 
             for (SavedChunk chunk : saved.chunks()) {
                 ChunkHits hits = new ChunkHits();
-                for (int i = 0; i < chunk.blocks().length; i++) hits.blocks.put(chunk.blocks()[i], chunk.kinds()[i]);
-                hits.igloos = chunk.igloos();
-                hits.deepDark = chunk.deepDark();
-                hits.ground = chunk.ground();
+                for (int i = 0; i < chunk.blocks().length; i++) {
+                    byte kind = chunk.kinds()[i];
+                    // A newer build may have written kinds this one does not know
+                    if (kind >= 0 && kind < Kind.values().length) hits.blocks.put(chunk.blocks()[i], kind);
+                }
                 store.chunks.put(chunk.chunk(), hits);
+            }
+            for (SavedPlace place : saved.places()) {
+                Terrain terrain = place.terrain() == null ? Terrain.UNKNOWN : place.terrain();
+                store.places.put(place.spot(), new Place(terrain, place.igloos(), place.deepDark()));
             }
             store.ignored.addElements(0, saved.ignored());
             store.alerted.addElements(0, saved.alerted());
             return store;
-        } catch (IOException | RuntimeException e) {
-            Path aside = file.resolveSibling(file.getFileName() + ".bad");
-            VexoraClient.LOG.error("[VEXORA-BASES] could not read {}, kept as {}", file, aside.getFileName(), e);
-            try {
-                Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException moveFailed) {
-                VexoraClient.LOG.error("[VEXORA-BASES] could not set {} aside", file, moveFailed);
-            }
-            return new BaseStore();
+        } catch (RuntimeException e) {
+            return setAside(file, e);
         }
     }
 
-    /** Writes everything next to the file first, so that a game that dies while writing leaves the old one whole. */
-    void save(Path file) {
-        List<SavedChunk> saved = new ArrayList<>(chunks.size());
+    private static BaseStore setAside(Path file, Exception cause) {
+        Path aside = file.resolveSibling(file.getFileName() + "." + System.currentTimeMillis() + ".bad");
+        VexoraClient.LOG.error("[VEXORA-BASES] {} is damaged, kept as {}", file, aside.getFileName(), cause);
+        try {
+            Files.move(file, aside);
+            return new BaseStore();
+        } catch (IOException e) {
+            VexoraClient.LOG.error("[VEXORA-BASES] could not set {} aside, left as it is", file, e);
+            return untouchable();
+        }
+    }
+
+    private static BaseStore untouchable() {
+        BaseStore store = new BaseStore();
+        store.writable = false;
+        return store;
+    }
+
+    Saved snapshot() {
+        List<SavedChunk> savedChunks = new ArrayList<>(chunks.size());
         for (Long2ObjectMap.Entry<ChunkHits> entry : chunks.long2ObjectEntrySet()) {
             ChunkHits hits = entry.getValue();
             long[] blocks = new long[hits.blocks.size()];
@@ -82,18 +120,39 @@ final class BaseStore {
                 blocks[i] = block.getLongKey();
                 kinds[i++] = block.getByteValue();
             }
-            saved.add(new SavedChunk(entry.getLongKey(), blocks, kinds, hits.igloos, hits.deepDark, hits.ground));
+            savedChunks.add(new SavedChunk(entry.getLongKey(), blocks, kinds));
         }
 
+        List<SavedPlace> savedPlaces = new ArrayList<>(places.size());
+        for (Long2ObjectMap.Entry<Place> entry : places.long2ObjectEntrySet()) {
+            Place place = entry.getValue();
+            savedPlaces.add(new SavedPlace(entry.getLongKey(), place.terrain(), place.igloos(), place.deepDark()));
+        }
+
+        return new Saved(savedChunks, savedPlaces, ignored.toLongArray(), alerted.toLongArray());
+    }
+
+    /**
+     * Writes next to the file first, so that a game that dies while writing leaves the old one whole.
+     *
+     * @return whether the file now holds the snapshot
+     */
+    static boolean write(Path file, Saved saved) {
         try {
             Files.createDirectories(file.getParent());
             Path written = file.resolveSibling(file.getFileName() + ".tmp");
             try (Writer writer = Files.newBufferedWriter(written)) {
-                GSON.toJson(new Saved(saved, ignored.toLongArray(), alerted.toLongArray()), writer);
+                GSON.toJson(saved, writer);
             }
-            Files.move(written, file, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
+            try {
+                Files.move(written, file, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException _) {
+                Files.move(written, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException | RuntimeException e) {
             VexoraClient.LOG.error("[VEXORA-BASES] could not write {}", file, e);
+            return false;
         }
     }
 }

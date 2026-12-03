@@ -60,10 +60,13 @@ public final class BaseAreas {
     record Rules(Set<Kind> counted, int required, boolean hideVillages, boolean hideStructures) {
     }
 
-    /** Says where a place lies; it needs the world, which the grouping does not. */
-    @FunctionalInterface
-    interface TerrainProbe {
-        Terrain of(Area area);
+    /** What only the world can say about a spot. It is remembered, to describe a place whose chunks are gone. */
+    record Place(Terrain terrain, boolean igloos, boolean deepDark) {
+        static final Place UNKNOWN = new Place(Terrain.UNKNOWN, false, false);
+    }
+
+    /** What the grouping found: the places that have what the rules ask for, and where the markers of structures are. */
+    record Found(List<Area> areas, Map<Kind, LongArrayList> markers, Rules rules) {
     }
 
     /** One place with the blocks of a base. */
@@ -73,7 +76,6 @@ public final class BaseAreas {
         private BlockPos point = BlockPos.ZERO;
         private BlockPos min = BlockPos.ZERO;
         private BlockPos max = BlockPos.ZERO;
-        private boolean igloos, deepDark;
         private Terrain terrain = Terrain.UNKNOWN;
         private @Nullable Hidden hidden;
         private int score;
@@ -118,24 +120,28 @@ public final class BaseAreas {
         public int score() {
             return score;
         }
+
+        /** Differs when the place would be listed differently. */
+        int signature() {
+            return Objects.hash(point, terrain, Arrays.hashCode(counts));
+        }
     }
 
     private static final class Cell {
         final LongArrayList positions = new LongArrayList();
         final ByteArrayList kinds = new ByteArrayList();
-        final ChunkHits chunk;
         int weight;
-
-        Cell(ChunkHits chunk) {
-            this.chunk = chunk;
-        }
     }
 
     private BaseAreas() {
     }
 
-    /** @return every place that has what the rules ask of a base, hidden ones included, the most promising first */
-    static List<Area> find(Collection<ChunkHits> chunks, Rules rules, TerrainProbe probe) {
+    /**
+     * Groups the blocks into places. It touches nothing but its arguments, so it can run beside the game.
+     *
+     * @return every place that has what the rules ask of a base, the most promising first, not yet judged
+     */
+    static Found find(Collection<ChunkHits> chunks, Rules rules) {
         Long2ObjectOpenHashMap<Cell> cells = new Long2ObjectOpenHashMap<>();
         Map<Kind, LongArrayList> markers = new EnumMap<>(Kind.class);
 
@@ -151,7 +157,7 @@ public final class BaseAreas {
 
                 long key = BlockPos.asLong(Math.floorDiv(BlockPos.getX(packed), CELL), Math.floorDiv(BlockPos.getY(packed), CELL),
                     Math.floorDiv(BlockPos.getZ(packed), CELL));
-                Cell cell = cells.computeIfAbsent(key, _ -> new Cell(chunk));
+                Cell cell = cells.computeIfAbsent(key, _ -> new Cell());
                 cell.positions.add(packed);
                 cell.kinds.add(entry.getByteValue());
                 if (rules.counted().contains(kind)) cell.weight += weight(kind);
@@ -184,13 +190,17 @@ public final class BaseAreas {
 
             area.score = score;
             locate(area, group, cells, rules);
-            area.terrain = probe.of(area);
-            area.hidden = hiddenBy(area, rules, markers);
             areas.add(area);
         }
 
         areas.sort((a, b) -> Integer.compare(b.score, a.score));
-        return areas;
+        return new Found(areas, markers, rules);
+    }
+
+    /** Settles where a place lies and whether it is only something the game generated. */
+    static void judge(Area area, Place place, Found found) {
+        area.terrain = place.terrain();
+        area.hidden = hiddenBy(area, place, found.rules(), found.markers());
     }
 
     private static Area describe(LongArrayList group, Long2ObjectOpenHashMap<Cell> cells) {
@@ -200,9 +210,6 @@ public final class BaseAreas {
 
         for (long key : group) {
             Cell cell = cells.get(key);
-            area.igloos |= cell.chunk.igloos;
-            area.deepDark |= cell.chunk.deepDark;
-
             for (int i = 0; i < cell.positions.size(); i++) {
                 long packed = cell.positions.getLong(i);
                 area.blocks.add(packed);
@@ -320,7 +327,7 @@ public final class BaseAreas {
         return found;
     }
 
-    private static @Nullable Hidden hiddenBy(Area area, Rules rules, Map<Kind, LongArrayList> markers) {
+    private static @Nullable Hidden hiddenBy(Area area, Place place, Rules rules, Map<Kind, LongArrayList> markers) {
         // The game never generates these, so a player has been here
         if (area.count(Kind.SHULKER) > 0 || area.count(Kind.ENCHANTING) > 0) return null;
 
@@ -334,8 +341,8 @@ public final class BaseAreas {
         if (area.count(Kind.STRAW_BED) > 0 && area.count(Kind.BED) == 0 && furnaces == 0) return Hidden.ABANDONED_CAMP;
         if (isNear(markers.get(Kind.TRIAL), area.point, 64, 48)) return Hidden.TRIAL_CHAMBERS;
         if (beds == 0 && area.terrain != Terrain.SURFACE && area.terrain != Terrain.SKY
-            && (area.deepDark || isNear(markers.get(Kind.REINFORCED_DEEPSLATE), area.point, 128, 48))) return Hidden.ANCIENT_CITY;
-        if (area.igloos && openAir && beds <= 1 && furnaces <= 1 && area.storage() <= 1 && area.count(Kind.BOOKSHELF) == 0) return Hidden.IGLOO;
+            && (place.deepDark() || isNear(markers.get(Kind.REINFORCED_DEEPSLATE), area.point, 128, 48))) return Hidden.ANCIENT_CITY;
+        if (place.igloos() && openAir && beds <= 1 && furnaces <= 1 && area.storage() <= 1 && area.count(Kind.BOOKSHELF) == 0) return Hidden.IGLOO;
         if (beds == 0 && furnaces == 0 && isNear(markers.get(Kind.SPAWNER), area.point, 16, 16)) return Hidden.SPAWNER_ROOM;
         return null;
     }
@@ -343,7 +350,12 @@ public final class BaseAreas {
     /** Whether any block of the place is within range of any of the spots. */
     static boolean isCloseTo(Area area, LongArrayList spots, int range) {
         for (long spot : spots) {
-            if (isNear(area.blocks, BlockPos.of(spot), range, range)) return true;
+            BlockPos pos = BlockPos.of(spot);
+            // Most spots are nowhere near: the box around the place says so without looking at its blocks
+            if (pos.getX() < area.min.getX() - range || pos.getX() > area.max.getX() + range
+                || pos.getY() < area.min.getY() - range || pos.getY() > area.max.getY() + range
+                || pos.getZ() < area.min.getZ() - range || pos.getZ() > area.max.getZ() + range) continue;
+            if (isNear(area.blocks, pos, range, range)) return true;
         }
         return false;
     }

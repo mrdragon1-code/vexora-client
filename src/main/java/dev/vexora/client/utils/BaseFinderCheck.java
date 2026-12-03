@@ -9,6 +9,7 @@ import dev.vexora.client.VexoraClient;
 import dev.vexora.client.gui.GuiThemes;
 import dev.vexora.client.gui.tabs.Tabs;
 import dev.vexora.client.gui.tabs.builtin.BaseFinderTab;
+import dev.vexora.client.settings.Setting;
 import dev.vexora.client.systems.modules.Modules;
 import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Area;
 import dev.vexora.client.systems.modules.world.basefinder.BaseAreas.Terrain;
@@ -53,9 +54,10 @@ final class BaseFinderCheck {
     private final boolean wasActive = finder.isActive();
     private final int radius = finder.radius.get();
     private final BaseFinder.Requirement requirement = finder.requirement.get();
-    private final boolean onScreen = finder.alertOnScreen.get();
+    /** The switches the check needs on, as the user had them. */
+    private final Map<Setting<Boolean>, Boolean> switches = new LinkedHashMap<>();
     private final Path file = BaseFinder.storeFile();
-    private final byte @Nullable [] remembered = read(file);
+    private final byte @Nullable [] remembered;
 
     private BlockPos sky = BlockPos.ZERO;
     private BlockPos underground = BlockPos.ZERO;
@@ -63,8 +65,15 @@ final class BaseFinderCheck {
     private int step;
     private int ticks;
 
+    private boolean taken;
+
     BaseFinderCheck(VexoraSelfTest test) {
         this.test = test;
+        for (Setting<Boolean> setting : List.of(finder.hideVillages, finder.hideStructures, finder.alertOnScreen)) switches.put(setting, setting.get());
+        for (Setting<Boolean> setting : finder.counted().values()) switches.put(setting, setting.get());
+        // Switching it off writes what it holds, so that the copy is complete
+        finder.disable();
+        remembered = read(file);
     }
 
     /** @return whether the check is over */
@@ -72,10 +81,9 @@ final class BaseFinderCheck {
         ticks++;
         switch (step) {
             case 0 -> {
-                finder.disable();
                 finder.radius.set(10);
                 finder.requirement.set(BaseFinder.Requirement.TwoOfThree);
-                finder.alertOnScreen.set(true);
+                switches.keySet().forEach(setting -> setting.set(true));
                 finder.enable();
                 advance();
             }
@@ -186,7 +194,7 @@ final class BaseFinderCheck {
         }
         finder.radius.set(radius);
         finder.requirement.set(requirement);
-        finder.alertOnScreen.set(onScreen);
+        switches.forEach(Setting::set);
         if (wasActive) finder.enable();
     }
 
@@ -224,7 +232,7 @@ final class BaseFinderCheck {
     private boolean build() {
         BlockPos player = mc.player.blockPosition();
         MinecraftServer server = mc.getSingleplayerServer();
-        return server != null && onServer(server, () -> {
+        boolean built = server != null && onServer(server, () -> {
             ServerLevel level = server.overworld();
 
             int x = player.getX() + 48;
@@ -263,6 +271,8 @@ final class BaseFinderCheck {
             place(level, new BlockPos(player.getX() + 2, ground, villageZ), Blocks.FURNACE.defaultBlockState());
             placeBed(level, new BlockPos(player.getX() + 3, ground, villageZ + 1));
         });
+        if (taken) test.log("base finder: a spot of the test builds holds a chest, spawner or the like: nothing there was touched, check not run");
+        return built && !taken;
     }
 
     private static int surface(ServerLevel level, int x, int z) {
@@ -278,6 +288,11 @@ final class BaseFinderCheck {
 
     /** Changes a block without letting its neighbours react, and keeps what was there. */
     private void place(ServerLevel level, BlockPos pos, BlockState state) {
+        // Only the block could be put back, not what a block entity holds: such a block is left alone
+        if (!replaced.containsKey(pos) && level.getBlockEntity(pos) != null) {
+            taken = true;
+            return;
+        }
         replaced.putIfAbsent(pos, level.getBlockState(pos));
         level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }

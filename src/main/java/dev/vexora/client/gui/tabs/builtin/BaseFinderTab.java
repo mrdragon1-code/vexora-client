@@ -160,8 +160,8 @@ public class BaseFinderTab extends Tab {
                 distances.add(new Distance(area, distance));
                 found.add(theme.label(module.contents(area), CONTENTS_WIDTH)).expandCellX().widget().color = HINT;
 
-                WButton go = found.add(theme.button("Goto")).widget();
-                go.tooltip = "Paths to the exact spot.";
+                WButton go = found.add(theme.button(BaseFinder.canPath() ? "Goto" : "Copy")).widget();
+                go.tooltip = BaseFinder.canPath() ? "Paths to the exact spot." : "Copies the coordinates of the exact spot. Walking there by itself needs Baritone.";
                 go.action = () -> module.goTo(area);
 
                 WButton ignore = found.add(theme.button("Ignore")).widget();

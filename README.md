@@ -2,7 +2,7 @@
 
 A Fabric client for Minecraft **26.3**, based on [Meteor Client](https://github.com/MeteorDevelopment/meteor-client) and specialized in **X-ray**: it predicts ores from the world seed instead of reading the blocks the server sends.
 
-Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, and running both together is not supported. It keeps the upstream module set and adds **Seed XRay**, privacy changes and its own branding.
+Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, and running both together is not supported. It keeps the upstream module set and adds **Seed XRay**, **Base Finder**, privacy changes and its own branding.
 
 **[Download the latest release](https://github.com/mrdragon1-code/vexora-client/releases/latest)**
 
@@ -11,8 +11,8 @@ Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, 
 ## Install
 
 1. Create a Fabric profile for Minecraft 26.3 (Fabric Loader 0.19.5 or newer, Java 25).
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 and the Vexora jar from the release into the `mods` folder.
-3. In game, press **Right Shift** to open the GUI and go to the **Seed XRay** tab. The Discord icon at the end of the top bar opens the server.
+2. Put the Vexora jar from the release into the `mods` folder. It is the only file needed; [Fabric API](https://modrinth.com/mod/fabric-api) is not required, and having it there as well is fine.
+3. In game, press **Right Shift** to open the GUI. The **Seed XRay** and **Base Finder** tabs are in the top bar, and the Discord icon at its end opens the server.
 
 ## Included mods
 
@@ -77,6 +77,19 @@ In one singleplayer test world the prediction found 97.8% of the real ores in th
 - Vein overlaps across chunk borders depend on the order the server generated the chunks. This cannot be resolved from the client.
 - **Seed check:** if the seed hash sent by the server equals the hash of your seed, the module shows `seed verified`. Otherwise it compares the ores next to air with the prediction and shows `seed ok`, `seed?` or `seed wrong` (a heuristic).
 - A large radius needs more CPU and memory; the block checks are spread over the ticks.
+
+## Base Finder
+
+Looks through the chunks around you for the blocks a player base is made of, and warns you in red when it finds a possible one. It has its own tab; the module is `base-finder` in *World*.
+
+- A place is reported when it has **2 of 3** (default) or **all 3** of: storage (chests, trapped and copper chests, barrels, shulker boxes), furnaces (blast furnaces and smokers too) and beds. Enchanting tables and bookshelves raise its score. Each kind can be switched off.
+- A **radius** slider from 1 to 32 chunks.
+- For each place: the exact spot (a block in its densest part), whether it is *underground*, *on the surface* or *in the sky*, what is there, *Goto* (with Baritone it walks there, without it copies the coordinates) and *Ignore*. *Ignore my position* is for your own base.
+- **Hide villages** and **Hide other generated structures** (abandoned camps, trial chambers, ancient cities, igloos, spawner rooms). A place with a shulker box or an enchanting table is never hidden. Dungeons, mineshafts, strongholds, shipwrecks and the like only hold storage, so they do not qualify when two or three groups are asked.
+- A red banner and a chat line once for every new place; boxes, lines and distances in the world.
+- What it found is remembered on your computer, per world or server and dimension, in `vexora-client/bases/`.
+
+It only sees the chunks the server sends, so no farther than the view distance, and a server that hides containers or sends fake blocks does the same to Base Finder. Structures are recognised by a few blocks near them: a base next to a village bell, without shulker box or enchanting table, is left out until you switch *Hide villages* off.
 
 ## Privacy
 
