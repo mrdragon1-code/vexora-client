@@ -93,7 +93,7 @@ public class DamageUtils {
 
         double exposure = getExposure(explosionPos, targetBox, raycastFactory);
         double impact = (1 - (modDistance / power)) * exposure;
-        float damage = (int) ((impact * impact + impact) / 2 * 7 * 12 + 1);
+        float damage = (float) ((impact * impact + impact) / 2 * 7 * power + 1);
 
         return calculateReductions(damage, target, mc.level.damageSources().explosion(null));
     }
@@ -226,7 +226,8 @@ public class DamageUtils {
                 float bonusDamage = item.getAttackDamageBonus(target, damage, damageSource);
                 if (bonusDamage > 0f) {
                     int density = Utils.getEnchantmentLevel(weapon, Enchantments.DENSITY);
-                    if (density > 0) bonusDamage += (float) (0.5f * attacker.fallDistance);
+                    // The client side mace bonus has no enchantments: Density adds 0.5 per level for each fallen block
+                    if (density > 0) bonusDamage += (float) (0.5f * density * attacker.fallDistance);
                     damage += bonusDamage;
                 }
             }
