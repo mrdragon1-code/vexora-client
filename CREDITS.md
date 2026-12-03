@@ -27,7 +27,7 @@ Vexora Client is a modified version of [Meteor Client](https://github.com/Meteor
 | [Javassist](https://www.javassist.org) | Shigeru Chiba and contributors | Apache-2.0 (chosen) |
 | [Reflections](https://github.com/ronmamo/reflections) | ronmamo | Apache-2.0 (chosen) |
 
-The license texts ship inside the jar, in `assets/vexora-client/licenses/` and next to the fonts.
+The license texts ship inside the jar, in `assets/vexora-client/licenses/` and next to the fonts. `THIRD-PARTY.txt` there links the source of the GPL and LGPL components at the included version.
 
 ## Fonts
 

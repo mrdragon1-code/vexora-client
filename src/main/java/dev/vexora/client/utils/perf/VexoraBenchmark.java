@@ -111,6 +111,12 @@ public final class VexoraBenchmark {
                 finish();
                 return;
             }
+            if (BenchSnapshot.waitingWorld() != null) {
+                log("the player of an interrupted measurement is still to be put back: open the world '" + BenchSnapshot.waitingWorld()
+                    + "' first, or delete vexora-client/bench-restore.properties");
+                finish();
+                return;
+            }
             begin();
             return;
         }
@@ -238,6 +244,7 @@ public final class VexoraBenchmark {
 
         saved.restoreSettings();
         if (saved.restorePlayer()) BenchSnapshot.delete();
+        else saved.awaitPlayer();
         saved = null;
     }
 

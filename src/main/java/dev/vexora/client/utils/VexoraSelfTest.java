@@ -70,7 +70,8 @@ import static dev.vexora.client.VexoraClient.mc;
  * blocks of the world, and takes screenshots to check that the HUD, the menu watermark and the block X-ray really draw something. Results go
  * to the log lines starting with {@code [VEXORA-TEST]} and to {@code vexora-client/selftest.txt}. At the end it shows every
  * style in the Vexora GUI, leaves the world and photographs the title screen at several GUI scales and window shapes, then
- * the options. Whatever it changed is put back, also when the world is left in the middle of the test.
+ * the options. Whatever it changed is put back, also when the world is left in the middle of the test; only the weather and
+ * the time stay clear and around noon.
  */
 public final class VexoraSelfTest {
     private enum Phase {

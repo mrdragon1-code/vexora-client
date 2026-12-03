@@ -25,6 +25,7 @@ import java.util.Properties;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static dev.vexora.client.VexoraClient.mc;
 
@@ -36,8 +37,8 @@ public final class BenchSnapshot {
     private static final File FILE = new File(VexoraClient.FOLDER, "bench-restore.properties");
     private static final List<String> SETTINGS = List.of("vsync", "frameLimit", "inactivity", "renderDistance", "pauseOnLostFocus", "hud", "modules");
 
-    /** A snapshot left by an earlier game whose player is still to be put back. */
-    private static BenchSnapshot leftOver;
+    /** A snapshot of an unfinished measurement whose player is still to be put back. */
+    private static BenchSnapshot waiting;
 
     private final Properties values;
 
@@ -47,8 +48,6 @@ public final class BenchSnapshot {
 
     /** Takes down how things are now, in memory and on disk. */
     static BenchSnapshot capture() {
-        if (leftOver != null) VexoraClient.EVENT_BUS.unsubscribe(leftOver);
-
         Properties values = new Properties();
         values.setProperty("vsync", String.valueOf(mc.options.enableVsync().get()));
         values.setProperty("frameLimit", String.valueOf(mc.options.framerateLimit().get()));
@@ -71,17 +70,32 @@ public final class BenchSnapshot {
     static void recover() {
         if (!FILE.exists()) return;
 
-        try (Reader reader = Files.newBufferedReader(FILE.toPath())) {
+        try {
             Properties values = new Properties();
-            values.load(reader);
-            leftOver = new BenchSnapshot(values);
-            leftOver.restoreSettings();
-            VexoraClient.EVENT_BUS.subscribe(leftOver);
+            try (Reader reader = Files.newBufferedReader(FILE.toPath())) {
+                values.load(reader);
+            }
+            BenchSnapshot snapshot = new BenchSnapshot(values);
+            snapshot.restoreSettings();
+            snapshot.awaitPlayer();
             VexoraClient.LOG.info("[VEXORA-BENCH] a measurement was interrupted: settings put back");
         } catch (IOException | RuntimeException e) {
-            VexoraClient.LOG.error("[VEXORA-BENCH] could not restore from {}", FILE, e);
-            FILE.delete();
+            File aside = new File(FILE.getPath() + ".bad");
+            VexoraClient.LOG.error("[VEXORA-BENCH] could not restore from {}, kept as {}", FILE, aside.getName(), e);
+            aside.delete();
+            FILE.renameTo(aside);
         }
+    }
+
+    /** @return the world whose player an unfinished measurement still has to put back, or null */
+    static String waitingWorld() {
+        return waiting == null ? null : waiting.values.getProperty("world");
+    }
+
+    /** Puts the player back when its world is next open. */
+    void awaitPlayer() {
+        waiting = this;
+        VexoraClient.EVENT_BUS.subscribe(this);
     }
 
     /** Puts options, HUD and modules back and saves them; afterwards only the player is left on disk. */
@@ -114,9 +128,9 @@ public final class BenchSnapshot {
 
     /** @return whether the player is back, which needs the world the snapshot was taken in, with its server running */
     boolean restorePlayer() {
-        MinecraftServer server = mc.getSingleplayerServer();
-        if (server == null || mc.level == null || !Utils.getWorldName().equals(values.getProperty("world"))) return false;
+        if (!inItsWorld()) return false;
 
+        MinecraftServer server = mc.getSingleplayerServer();
         return runAndWait(server, "execute in " + values.getProperty("dimension") + " run tp @a " + values.getProperty("position"))
             && runAndWait(server, "gamemode " + values.getProperty("gameMode") + " @a");
     }
@@ -125,13 +139,25 @@ public final class BenchSnapshot {
         FILE.delete();
     }
 
-    /** Runs a command and waits for it, but not for ever: a server that is stopping may never get to it. */
+    private boolean inItsWorld() {
+        return mc.level != null && mc.getSingleplayerServer() != null && Utils.getWorldName().equals(values.getProperty("world"));
+    }
+
+    /**
+     * Runs a command and waits for it, but not for ever: a server that is stopping may never get to it.
+     *
+     * @return whether the command ran and succeeded
+     */
     public static boolean runAndWait(MinecraftServer server, String command) {
         if (!server.isRunning()) return false;
 
+        AtomicBoolean succeeded = new AtomicBoolean();
         try {
-            server.submit(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command)).get(5, TimeUnit.SECONDS);
-            return true;
+            server.submit(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput()
+                .withCallback((success, _) -> {
+                    if (success) succeeded.set(true);
+                }), command)).get(5, TimeUnit.SECONDS);
+            return succeeded.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
@@ -143,10 +169,15 @@ public final class BenchSnapshot {
 
     @EventHandler
     private void onTick(TickEvent.Post event) {
-        if (mc.player == null || !restorePlayer()) return;
+        // A second in the world first, so that the server knows the player
+        if (mc.player == null || mc.player.tickCount < 20 || !inItsWorld()) return;
 
-        delete();
+        // One try: a server that does not answer would otherwise stall the game at every tick. The file stays for next time.
         VexoraClient.EVENT_BUS.unsubscribe(this);
+        if (!restorePlayer()) return;
+
+        waiting = null;
+        delete();
         VexoraClient.LOG.info("[VEXORA-BENCH] the player of the interrupted measurement is back");
     }
 
