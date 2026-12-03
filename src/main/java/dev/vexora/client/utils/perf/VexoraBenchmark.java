@@ -21,6 +21,7 @@ import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
+import com.mojang.blaze3d.platform.FramerateLimitTracker;
 import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.server.MinecraftServer;
 
@@ -123,8 +124,10 @@ public final class VexoraBenchmark {
 
         int warmup = runs.isEmpty() ? FIRST_WARMUP_TICKS : WARMUP_TICKS;
 
-        // A screen over the game changes what is drawn and a minimised window is slowed down: start the run again afterwards
-        if (mc.gui.screen() != null || mc.getWindow().isIconified()) {
+        // A screen over the game changes what is drawn, and Minecraft slows a window that is minimised or has lost
+        // exclusive fullscreen: start the run again afterwards
+        if (mc.gui.screen() != null || mc.getFramerateLimitTracker().getThrottleReason() != FramerateLimitTracker.FramerateThrottleReason.NONE) {
+            if (measuring) log("run interrupted by a screen or a slowed window, it starts again");
             measuring = false;
             ticks = 0;
             return;
