@@ -22,6 +22,7 @@ import meteordevelopment.orbit.EventPriority;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.InactivityFpsLimit;
+import net.minecraft.server.MinecraftServer;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,8 +41,8 @@ import static dev.vexora.client.VexoraClient.mc;
  * Measures frame rates in the same scene every time, only when the file {@code vexora-client/run-benchmark} exists at start.
  * Start the game with a singleplayer world: the player is put in spectator mode above one spot and turns once around during
  * every run, with vertical sync and the frame limit off. Each scenario is measured three times and the median reported, in
- * {@code vexora-client/bench}. Settings, modules and the player are put back afterwards; the world is left in clear weather,
- * around noon.
+ * {@code vexora-client/bench}. Settings, modules and the player are put back afterwards, or at the next start if the game
+ * died in the middle; the world is left in clear weather, around noon.
  */
 public final class VexoraBenchmark {
     private record Scenario(String name, int renderDistance, boolean heavy) {
@@ -75,18 +76,15 @@ public final class VexoraBenchmark {
     private long measureStart;
     private int scenario;
     private int ticks;
-    private Saved saved;
-
-    /** What the benchmark changes, as it was before. */
-    private record Saved(boolean vsync, int frameLimit, InactivityFpsLimit inactivity, int renderDistance, boolean pauseOnLostFocus,
-                         boolean hud, List<Module> modules, String gameMode, String dimension, double x, double y, double z, float yaw, float pitch) {
-    }
+    private BenchSnapshot saved;
 
     private VexoraBenchmark(boolean exitWhenDone) {
         this.exitWhenDone = exitWhenDone;
     }
 
     public static void installIfRequested() {
+        BenchSnapshot.recover();
+
         File flag = new File(VexoraClient.FOLDER, "run-benchmark");
         if (!flag.exists()) return;
 
@@ -161,10 +159,7 @@ public final class VexoraBenchmark {
     }
 
     private void begin() {
-        saved = new Saved(mc.options.enableVsync().get(), mc.options.framerateLimit().get(), mc.options.inactivityFpsLimit().get(),
-            mc.options.renderDistance().get(), mc.options.pauseOnLostFocus, Hud.get().active, List.copyOf(Modules.get().getActive()),
-            mc.gameMode.getPlayerMode().getName(), mc.level.dimension().identifier().toString(), mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-            mc.player.getYRot(), mc.player.getXRot());
+        saved = BenchSnapshot.capture();
         started = true;
 
         mc.options.pauseOnLostFocus = false;
@@ -241,30 +236,14 @@ public final class VexoraBenchmark {
     private void restore() {
         if (saved == null) return;
 
-        for (Module module : List.copyOf(Modules.get().getActive())) {
-            if (!saved.modules().contains(module)) module.disable();
-        }
-        for (Module module : saved.modules()) module.enable();
-        Hud.get().active = saved.hud();
-
-        mc.options.enableVsync().set(saved.vsync());
-        mc.options.framerateLimit().set(saved.frameLimit());
-        mc.options.inactivityFpsLimit().set(saved.inactivity());
-        mc.options.renderDistance().set(saved.renderDistance());
-        mc.options.pauseOnLostFocus = saved.pauseOnLostFocus();
-        mc.options.broadcastOptions();
-        mc.options.save();
-
-        command("execute in " + saved.dimension() + " run tp @a " + saved.x() + " " + saved.y() + " " + saved.z() + " " + saved.yaw() + " " + saved.pitch());
-        command("gamemode " + saved.gameMode() + " @a");
+        saved.restoreSettings();
+        if (saved.restorePlayer()) BenchSnapshot.delete();
         saved = null;
     }
 
-    /** Waits for the server: when the world is being left, a command merely queued might never run. */
     private void command(String command) {
-        var server = mc.getSingleplayerServer();
-        if (server == null) return;
-        server.executeBlocking(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command));
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server != null) BenchSnapshot.runAndWait(server, command);
     }
 
     private void log(String line) {

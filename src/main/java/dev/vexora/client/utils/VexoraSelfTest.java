@@ -25,9 +25,11 @@ import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
 import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
 import dev.vexora.client.utils.files.SharedWorldData;
+import dev.vexora.client.utils.perf.BenchSnapshot;
 import dev.vexora.client.utils.player.PlayerUtils;
 import dev.vexora.client.utils.world.Dimension;
 import meteordevelopment.orbit.EventHandler;
+import meteordevelopment.orbit.EventPriority;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -151,15 +153,14 @@ public final class VexoraSelfTest {
     }
 
     /** Leaving the world in the middle of the test ends it; the game stays open for whoever left. */
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     private void onLeft(GameLeftEvent event) {
         if (phase == null || outsideWorld()) return;
 
         log("stopped: the world was left during " + phase);
-        if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) {
-            restorePlayer();
-            log("nether: if the world closed before that, put the player back by hand");
-        }
+        if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) restorePlayer();
+        // Now: after a crash there is no next tick, and the systems are about to save
+        restore(Modules.get().get(SeedXray.class));
         exitWhenDone = false;
         next(Phase.FINISH);
     }
@@ -629,9 +630,11 @@ public final class VexoraSelfTest {
     }
 
     private void restorePlayer() {
-        runServerCommand("execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ);
-        runServerCommand("gamemode " + originalMode + " @a");
-        log("nether: asked to restore the player to " + originalMode + " in the overworld");
+        var server = mc.getSingleplayerServer();
+        boolean back = server != null
+            && BenchSnapshot.runAndWait(server, "execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ)
+            && BenchSnapshot.runAndWait(server, "gamemode " + originalMode + " @a");
+        log("nether: player back in " + originalMode + " in the overworld: " + back + (back ? "" : " (put it back by hand)"));
     }
 
     /** Puts back whatever the test has changed so far. */
