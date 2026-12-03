@@ -27,6 +27,7 @@ import dev.vexora.client.utils.PreInit;
 import dev.vexora.client.utils.ReflectInit;
 import dev.vexora.client.utils.Utils;
 import dev.vexora.client.utils.VexoraSelfTest;
+import dev.vexora.client.utils.perf.VexoraBenchmark;
 import dev.vexora.client.utils.files.SharedWorldData;
 import dev.vexora.client.utils.misc.Version;
 import dev.vexora.client.utils.misc.input.KeyAction;
@@ -146,6 +147,7 @@ public class VexoraClient implements ClientModInitializer {
 
         // Automatic checks, only with -Dvexora.selftest=true
         VexoraSelfTest.installIfRequested();
+        VexoraBenchmark.installIfRequested();
 
         // Save on shutdown
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
