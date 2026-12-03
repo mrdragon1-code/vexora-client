@@ -371,6 +371,8 @@ public final class VexoraSelfTest {
                 originalX = mc.player.getX();
                 originalY = mc.player.getY();
                 originalZ = mc.player.getZ();
+                originalYaw = mc.player.getYRot();
+                originalPitch = mc.player.getXRot();
                 runServerCommand("gamemode spectator @a");
                 runServerCommand("execute in minecraft:the_nether run tp @a 0 70 0");
                 log("nether: teleporting (spectator, so the test cannot hurt the player)");
@@ -640,7 +642,7 @@ public final class VexoraSelfTest {
     private void restorePlayer() {
         var server = mc.getSingleplayerServer();
         boolean back = server != null
-            && BenchSnapshot.runAndWait(server, "execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ)
+            && BenchSnapshot.runAndWait(server, "execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ + " " + originalYaw + " " + originalPitch)
             && BenchSnapshot.runAndWait(server, "gamemode " + originalMode + " @a");
         log("player back in " + originalMode + " in the overworld: " + back + (back ? "" : " (put it back by hand)"));
     }
@@ -658,6 +660,8 @@ public final class VexoraSelfTest {
             originalX = mc.player.getX();
             originalY = mc.player.getY();
             originalZ = mc.player.getZ();
+            originalYaw = mc.player.getYRot();
+            originalPitch = mc.player.getXRot();
             originalBlockXray = xray.isActive();
             xray.disable();
             Hud.get().active = false;
@@ -880,6 +884,8 @@ public final class VexoraSelfTest {
     private double originalX;
     private double originalY;
     private double originalZ;
+    private float originalYaw;
+    private float originalPitch;
 
     private void runServerCommand(String command) {
         var server = mc.getSingleplayerServer();
