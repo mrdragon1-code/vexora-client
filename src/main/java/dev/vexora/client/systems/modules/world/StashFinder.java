@@ -352,6 +352,9 @@ public class StashFinder extends Module {
     }
 
     private void load() {
+        // Nothing of the world left before may be carried into this one
+        chunks = new ArrayList<>();
+        tracerPositions.clear();
         boolean loaded = false;
 
         // Try to load json

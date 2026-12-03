@@ -18,6 +18,7 @@ import dev.vexora.client.systems.modules.Modules;
 import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
 import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
+import dev.vexora.client.utils.files.SharedWorldData;
 import dev.vexora.client.utils.player.PlayerUtils;
 import dev.vexora.client.utils.world.Dimension;
 import meteordevelopment.orbit.EventHandler;
@@ -27,14 +28,20 @@ import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.stream.Stream;
 
 import static dev.vexora.client.VexoraClient.mc;
 
@@ -167,6 +174,7 @@ public final class VexoraSelfTest {
                 }
                 checkSeedAnswer();
                 checkNearest(module);
+                checkMinedMark(module);
                 originalRadius = module.radius();
                 originalRenderDistance = mc.options.renderDistance().get();
                 mc.options.renderDistance().set(Math.max(originalRenderDistance, SeedXray.MAX_RADIUS + 2));
@@ -322,6 +330,7 @@ public final class VexoraSelfTest {
             }
             case FINISH -> {
                 checkSeedPerWorld(module);
+                checkWorldDataCopy();
                 log("DONE");
                 try {
                     File file = new File(VexoraClient.FOLDER, "selftest.txt");
@@ -356,6 +365,60 @@ public final class VexoraSelfTest {
         log("nearest: " + shown.size() + " of switched-on materials only=" + onlyShown + ", " + every.size() + " of all without repeats=" + unique);
     }
 
+    /** A mined ore must leave the marks at the next refresh, without waiting for the chunk's turn to be checked. */
+    private void checkMinedMark(SeedXray module) {
+        SeedXray.NearbyOre ore = module.nearestShown(500).stream().filter(found -> !found.visible()).findFirst().orElse(null);
+        if (ore == null) {
+            log("mined ore: no hidden ore to mine");
+            return;
+        }
+
+        module.refreshNow();
+        int before = module.snapshot().counts().getOrDefault(ore.category(), 0);
+        BlockState original = mc.level.getBlockState(ore.pos());
+        mc.level.setBlock(ore.pos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        module.refreshNow();
+        int after = module.snapshot().counts().getOrDefault(ore.category(), 0);
+        mc.level.setBlock(ore.pos(), original, Block.UPDATE_ALL);
+        log("mined ore: " + before + " marks before, " + after + " after -> " + (after < before ? "MARK GONE" : "STILL MARKED"));
+    }
+
+    /** Worlds that shared the "minecraft" files get a copy each; own files, originals and later worlds are left alone. */
+    private void checkWorldDataCopy() {
+        try {
+            Path root = Files.createTempDirectory("vexora-world-data");
+            Path client = root.resolve("client");
+            Path saves = root.resolve("saves");
+            Files.createDirectories(saves.resolve("First World"));
+            Files.createDirectories(saves.resolve("Second"));
+            Path waypoints = Files.createDirectories(client.resolve("waypoints"));
+            Path stashes = Files.createDirectories(client.resolve("stashes").resolve("minecraft"));
+            Files.writeString(waypoints.resolve("minecraft.nbt"), "shared");
+            Files.writeString(waypoints.resolve("Second.nbt"), "own");
+            Files.writeString(stashes.resolve("stashes.json"), "[]");
+            Path profile = Files.createDirectories(client.resolve("profiles").resolve("pvp"));
+            Files.writeString(profile.resolve("minecraft.nbt"), "profile");
+
+            SharedWorldData.copyToWorlds(client, saves);
+            Files.createDirectories(saves.resolve("Later"));
+            SharedWorldData.copyToWorlds(client, saves);
+
+            boolean copied = Files.readString(waypoints.resolve("First_World.nbt")).equals("shared")
+                && Files.exists(client.resolve("stashes").resolve("First_World").resolve("stashes.json"))
+                && Files.readString(profile.resolve("First_World.nbt")).equals("profile");
+            boolean kept = Files.readString(waypoints.resolve("Second.nbt")).equals("own")
+                && Files.readString(waypoints.resolve("minecraft.nbt")).equals("shared");
+            boolean laterEmpty = !Files.exists(waypoints.resolve("Later.nbt"));
+            log("world data: copied=" + copied + ", own and shared files kept=" + kept + ", later world empty=" + laterEmpty);
+
+            try (Stream<Path> files = Files.walk(root)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
+        } catch (IOException e) {
+            log("world data: check threw " + e);
+        }
+    }
+
     /** Cost of the marks with every material at the largest radius: reading all blocks at once, against a normal refresh. */
     private void measureRefresh(SeedXray module) {
         List<OreCategory> switchedOn = Arrays.stream(OreCategory.values()).filter(module::isMaterialEnabled).toList();
@@ -381,7 +444,7 @@ public final class VexoraSelfTest {
         String own = module.seedText();
         module.disable();
         module.holdForeignSeedForTest("12345");
-        log("seed memory name of this world: " + module.worldKey());
+        log("name of this world: " + Utils.getWorldName());
         module.enable();
         log("seed per world: own='" + own + "', after another world='" + module.seedText() + "' -> " + (own.equals(module.seedText()) ? "RESTORED" : "WRONG"));
         checkOldConfig(module);

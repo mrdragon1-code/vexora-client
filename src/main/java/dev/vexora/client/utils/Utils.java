@@ -38,6 +38,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceKey;
@@ -411,23 +412,23 @@ public class Utils {
     }
 
     public static String getFileWorldName() {
-        return FILE_NAME_INVALID_CHARS_PATTERN.matcher(getWorldName()).replaceAll("_");
+        return toFileName(getWorldName());
+    }
+
+    public static String toFileName(String name) {
+        return FILE_NAME_INVALID_CHARS_PATTERN.matcher(name).replaceAll("_");
     }
 
     /**
      * Use {@link Utils#getFileWorldName()} if you are using the world name as a file/directory name
      */
     public static String getWorldName() {
-        // Singleplayer
+        // Singleplayer: the save folder
         if (mc.isLocalServer()) {
             if (mc.level == null) return "";
             if (mc.getSingleplayerServer() == null) return "FAILED_BECAUSE_LEFT_WORLD";
 
-            File folder = ((MinecraftServerAccessor) mc.getSingleplayerServer()).vexora$getStorageSource().getDimensionPath(mc.level.dimension()).toFile();
-            if (folder.toPath().relativize(mc.gameDirectory.toPath()).getNameCount() != 2) {
-                folder = folder.getParentFile();
-            }
-            return folder.getName();
+            return mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
         }
 
         // Multiplayer

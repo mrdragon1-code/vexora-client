@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import static dev.vexora.client.VexoraClient.mc;
+
 public class Profiles extends System<Profiles> implements Iterable<Profile> {
     public static final File FOLDER = new File(VexoraClient.FOLDER, "profiles");
 
@@ -68,7 +70,9 @@ public class Profiles extends System<Profiles> implements Iterable<Profile> {
     @EventHandler
     private void onGameJoined(GameJoinedEvent event) {
         for (Profile profile : this) {
-            if (profile.loadOnJoin.get().contains(Utils.getWorldName())) {
+            List<String> worlds = profile.loadOnJoin.get();
+            // Builds up to 1.0.1 called every singleplayer world "minecraft": such an entry still means any of them
+            if (worlds.contains(Utils.getWorldName()) || (mc.isLocalServer() && worlds.contains("minecraft"))) {
                 profile.load();
             }
         }

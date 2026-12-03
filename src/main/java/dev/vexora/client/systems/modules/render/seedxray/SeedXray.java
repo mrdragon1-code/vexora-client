@@ -11,6 +11,7 @@ import dev.vexora.client.VexoraClient;
 import dev.vexora.client.events.game.GameJoinedEvent;
 import dev.vexora.client.events.game.ReceiveMessageEvent;
 import dev.vexora.client.events.render.Render3DEvent;
+import dev.vexora.client.events.world.BlockUpdateEvent;
 import dev.vexora.client.events.world.TickEvent;
 import dev.vexora.client.renderer.ShapeMode;
 import dev.vexora.client.settings.BoolSetting;
@@ -43,7 +44,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -368,20 +368,9 @@ public class SeedXray extends Module {
 
     // Per-server seed memory
 
-    /**
-     * The name a seed is remembered under: the server address, or in singleplayer the save folder.
-     * {@link Utils#getWorldName()} calls every singleplayer world of 26.3 "minecraft", after a dimension folder.
-     */
-    public String worldKey() {
-        if (mc.isLocalServer() && mc.getSingleplayerServer() != null) {
-            return mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
-        }
-        return Utils.getWorldName();
-    }
-
     private void rememberSeed(String value) {
         seedWorldUnrecorded = false;
-        seedWorld = Utils.canUpdate() ? worldKey() : "";
+        seedWorld = Utils.canUpdate() ? Utils.getWorldName() : "";
         if (seedWorld.isEmpty()) return;
 
         if (value.isBlank()) serverSeeds.remove(seedWorld);
@@ -396,7 +385,7 @@ public class SeedXray extends Module {
         if (!Utils.canUpdate()) return;
         if (seedWorldUnrecorded) recoverSeedWorld();
 
-        String key = worldKey();
+        String key = Utils.getWorldName();
         if (key.equals(seedWorld)) return;
 
         if (seedWorld.isEmpty() && !seed.get().isBlank()) {
@@ -665,7 +654,7 @@ public class SeedXray extends Module {
 
     /** A new level is also what a dimension change gives: only another server or another seed hash starts detection over. */
     private void followServer(ClientLevel level) {
-        String world = worldKey();
+        String world = Utils.getWorldName();
         long hash = serverSeedHash(level);
         if (world.equals(detectionWorld) && hash == detectionHash) return;
 
@@ -1054,6 +1043,22 @@ public class SeedXray extends Module {
             standing.add(new Standing(hit.pos(), hit.category(), isShownByTheGame(level, hit.pos(), current, hit.category())));
         }
         return standing;
+    }
+
+    /** A changed block makes the chunks it can affect be read again at the next refresh, without waiting for their turn. */
+    @EventHandler
+    private void onBlockUpdate(BlockUpdateEvent event) {
+        Map<Long, ChunkResult> results = simulation.results;
+        int x = event.pos.getX();
+        int z = event.pos.getZ();
+
+        // An ore just across a chunk border can become visible too
+        for (int chunkX = (x - 1) >> 4; chunkX <= (x + 1) >> 4; chunkX++) {
+            for (int chunkZ = (z - 1) >> 4; chunkZ <= (z + 1) >> 4; chunkZ++) {
+                ChunkResult result = results.get(ChunkPos.pack(chunkX, chunkZ));
+                if (result != null) result.standing = null;
+            }
+        }
     }
 
     /**

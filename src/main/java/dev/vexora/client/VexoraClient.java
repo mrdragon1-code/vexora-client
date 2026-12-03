@@ -27,6 +27,7 @@ import dev.vexora.client.utils.PreInit;
 import dev.vexora.client.utils.ReflectInit;
 import dev.vexora.client.utils.Utils;
 import dev.vexora.client.utils.VexoraSelfTest;
+import dev.vexora.client.utils.files.SharedWorldData;
 import dev.vexora.client.utils.misc.Version;
 import dev.vexora.client.utils.misc.input.KeyAction;
 import dev.vexora.client.utils.misc.input.KeyBinds;
@@ -101,6 +102,8 @@ public class VexoraClient implements ClientModInitializer {
             FOLDER.mkdir();
             Systems.addPreLoadTask(() -> Modules.get().get(ServerSpoof.class).enable());
         }
+
+        SharedWorldData.copyToWorlds(FOLDER.toPath(), FabricLoader.getInstance().getGameDir().resolve("saves"));
 
         // Register addons
         AddonManager.init();
