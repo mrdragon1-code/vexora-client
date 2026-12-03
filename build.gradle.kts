@@ -93,6 +93,7 @@ dependencies {
     jij(libs.lithium) { isTransitive = false }
     // Version IDs: the version number is shared with builds for other Minecraft versions
     jij("maven.modrinth:badoptimizations:J0NMnnFn") { isTransitive = false } // 3.0.1
+    jij("maven.modrinth:immediatelyfast:3MP9UR23") { isTransitive = false } // 1.17.1+26.3
 
     // Libraries (JAR-in-JAR)
     jij(libs.orbit)
