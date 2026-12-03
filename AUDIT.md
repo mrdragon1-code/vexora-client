@@ -4,7 +4,7 @@ Data: 3 dicembre 2026. Analisi senza modifiche al codice (le correzioni di Seed 
 
 **Nome:** confermato **Vexora** (la richiesta diceva "Voxera").
 
-**Aggiornamento dopo l'audit (3 dicembre 2026):** le funzioni restano tutte. Corretti i difetti della sezione 3.6, tolto `Pixelation.ttf`, aggiunti i testi di licenza mancanti, `CREDITS.md` e le frasi mancanti nel README. Le sezioni sotto descrivono il codice com'era al momento dell'audit.
+**Aggiornamento dopo l'audit (3 dicembre 2026):** le funzioni restano tutte. Corretti i difetti della sezione 3.6, tolto `Pixelation.ttf`, aggiunti i testi di licenza mancanti, `CREDITS.md` e le frasi mancanti nel README, uniti i 2 commit di Meteor della sezione 2. Resta da fare la misura di partenza con spark. Le sezioni sotto descrivono il codice com'era al momento dell'audit.
 
 ## 1. Versioni
 
