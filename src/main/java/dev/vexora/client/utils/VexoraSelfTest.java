@@ -24,6 +24,9 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,6 +34,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalLong;
 
 import static dev.vexora.client.VexoraClient.mc;
 
@@ -42,7 +46,7 @@ import static dev.vexora.client.VexoraClient.mc;
  */
 public final class VexoraSelfTest {
     private enum Phase {
-        WAIT_WORLD, AUTO_DETECT, SIMULATE, GROUND_TRUTH,
+        WAIT_WORLD, AUTO_DETECT, SIMULATE, GROUND_TRUTH, WIDE_RADIUS,
         SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, FINISH
     }
 
@@ -161,7 +165,28 @@ public final class VexoraSelfTest {
                         log("command ." + command + " threw " + e);
                     }
                 }
-                next(Phase.SHOT_HUD_ON);
+                checkSeedAnswer();
+                checkNearest(module);
+                originalRadius = module.radius();
+                originalRenderDistance = mc.options.renderDistance().get();
+                mc.options.renderDistance().set(Math.max(originalRenderDistance, SeedXray.MAX_RADIUS + 2));
+                mc.options.broadcastOptions();
+                module.setRadius(SeedXray.MAX_RADIUS);
+                next(Phase.WIDE_RADIUS);
+            }
+            case WIDE_RADIUS -> {
+                SeedXray.HudSnapshot snapshot = module.snapshot();
+                if (phaseTicks % 200 == 0) log("wide radius: chunks=" + snapshot.chunksReady() + ", queued=" + snapshot.chunksPending());
+
+                if (snapshot.chunksPending() > 0) idleSince = phaseTicks;
+                boolean settled = phaseTicks - idleSince >= 200;
+                if (settled || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
+                    measureRefresh(module);
+                    module.setRadius(originalRadius);
+                    mc.options.renderDistance().set(originalRenderDistance);
+                    mc.options.broadcastOptions();
+                    next(Phase.SHOT_HUD_ON);
+                }
             }
             case SHOT_HUD_ON -> {
                 if (phaseTicks == 20) shoot("hud-on");
@@ -276,6 +301,7 @@ public final class VexoraSelfTest {
                 if (enough || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
                     log("nether: simulation finished: status=" + snapshot.status() + ", chunks=" + snapshot.chunksReady());
                     for (String line : module.groundTruthReport()) log("nether ground truth: " + line);
+                    module.refreshNow(); // the simulation can finish before the first periodic refresh
                     log("nether: marks by material=" + module.snapshot().counts());
                     for (String command : new String[]{"ores debris", "ores quarzo"}) {
                         try {
@@ -311,6 +337,42 @@ public final class VexoraSelfTest {
         }
     }
 
+    /** Only the vanilla /seed answer may set the seed: a chat line that merely contains it must not. */
+    private void checkSeedAnswer() {
+        Component vanilla = Component.translatable("commands.seed.success", ComponentUtils.copyOnClickText("-42"));
+        boolean accepted = SeedXray.seedAnswer(vanilla).equals(OptionalLong.of(-42))
+            && SeedXray.seedAnswer(Component.literal("Seed: [123]")).equals(OptionalLong.of(123));
+        boolean refused = SeedXray.seedAnswer(Component.literal("<Steve> Seed: [123]")).isEmpty()
+            && SeedXray.seedAnswer(Component.literal("my seed is [123]")).isEmpty();
+        log("seed answer: vanilla accepted=" + accepted + ", chat refused=" + refused);
+    }
+
+    /** The tab lists only switched-on materials, and no block is listed twice. */
+    private void checkNearest(SeedXray module) {
+        List<SeedXray.NearbyOre> shown = module.nearestShown(500);
+        List<SeedXray.NearbyOre> every = module.nearest(null, 500);
+        boolean onlyShown = shown.stream().allMatch(ore -> module.isMaterialEnabled(ore.category()));
+        boolean unique = every.stream().map(SeedXray.NearbyOre::pos).distinct().count() == every.size();
+        log("nearest: " + shown.size() + " of switched-on materials only=" + onlyShown + ", " + every.size() + " of all without repeats=" + unique);
+    }
+
+    /** Cost of the marks with every material at the largest radius: reading all blocks at once, against a normal refresh. */
+    private void measureRefresh(SeedXray module) {
+        List<OreCategory> switchedOn = Arrays.stream(OreCategory.values()).filter(module::isMaterialEnabled).toList();
+        module.applyPreset(OreFilter.ALL);
+        module.forgetChecksForTest();
+        long start = System.nanoTime();
+        module.refreshNow();
+        long full = System.nanoTime() - start;
+        start = System.nanoTime();
+        for (int i = 0; i < 10; i++) module.refreshNow();
+        long normal = (System.nanoTime() - start) / 10;
+        int marks = module.snapshot().counts().values().stream().mapToInt(Integer::intValue).sum();
+        log("radius " + SeedXray.MAX_RADIUS + ", every material: chunks=" + module.snapshot().chunksReady() + ", marks=" + marks
+            + ", refresh reading every block=" + full / 1_000_000 + " ms, normal refresh=" + normal / 1_000_000 + " ms, block checks per tick about " + full / 20 / 100_000 / 10.0 + " ms");
+        for (OreCategory category : OreCategory.values()) module.setMaterialEnabled(category, switchedOn.contains(category));
+    }
+
     /** The setting holds another world's seed: activating the module must put this world's own seed back. */
     private void checkSeedPerWorld(SeedXray module) {
         boolean wasActive = module.isActive();
@@ -319,11 +381,36 @@ public final class VexoraSelfTest {
         String own = module.seedText();
         module.disable();
         module.holdForeignSeedForTest("12345");
+        log("seed memory name of this world: " + module.worldKey());
         module.enable();
         log("seed per world: own='" + own + "', after another world='" + module.seedText() + "' -> " + (own.equals(module.seedText()) ? "RESTORED" : "WRONG"));
+        checkOldConfig(module);
         if (!wasActive) module.disable();
     }
 
+    /** A config without the world of the seed, whose seed is saved for another world, must not hand it to this one. */
+    private void checkOldConfig(SeedXray module) {
+        CompoundTag saved = module.toTag();
+        module.disable();
+        String own = module.seedText();
+        module.holdForeignSeedForTest("12345");
+        CompoundTag old = module.toTag();
+        old.remove("seedWorld");
+        CompoundTag seeds = new CompoundTag();
+        seeds.putString("selftest-old-world", "12345");
+        old.put("serverSeeds", seeds);
+        module.fromTag(old);
+        module.enable();
+        String after = module.seedText();
+        log("config from an older build: seed here after loading='" + after + "' -> " + (after.equals("12345") ? "WRONG" : "KEPT TO ITS WORLD"));
+        module.disable();
+        module.fromTag(saved);
+        log("config restored: seed='" + module.seedText() + "', was '" + own + "'");
+    }
+
+    private int originalRadius;
+    private int originalRenderDistance;
+    private int idleSince;
     private String originalMode = "survival";
     private double originalX;
     private double originalY;

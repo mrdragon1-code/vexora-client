@@ -42,7 +42,7 @@ public final class SeedFinder {
     private static final int IV7 = 0x5be0cd19;
 
     private static final Pattern NUMBER = Pattern.compile("-?\\d{4,19}");
-    private static final Pattern BRACKETED_SEED = Pattern.compile("\\[(-?\\d{1,19})]");
+    private static final Pattern SEED_ANSWER = Pattern.compile("\\s*Seed: \\[(-?\\d{1,19})]\\s*", Pattern.CASE_INSENSITIVE);
 
     private SeedFinder() {
     }
@@ -110,12 +110,10 @@ public final class SeedFinder {
         return numbers;
     }
 
-    /** The number in the vanilla {@code /seed} answer, {@code Seed: [123]}. */
+    /** The number of a text that is exactly the vanilla {@code /seed} answer, {@code Seed: [123]}: a sender name or other words rule it out. */
     public static OptionalLong seedFromCommandAnswer(String text) {
-        if (!text.toLowerCase(java.util.Locale.ROOT).contains("seed")) return OptionalLong.empty();
-
-        Matcher matcher = BRACKETED_SEED.matcher(text);
-        if (!matcher.find()) return OptionalLong.empty();
+        Matcher matcher = SEED_ANSWER.matcher(text);
+        if (!matcher.matches()) return OptionalLong.empty();
 
         try {
             return OptionalLong.of(Long.parseLong(matcher.group(1)));

@@ -49,7 +49,7 @@ In one singleplayer test world the prediction found 97.8% of the real ores in th
 - Large noise-based copper and iron veins are reproduced by running the game's Overworld terrain pass (`VeinTerrain`, setting `simulate-veins`). Structures are not part of that pass.
 - Vein overlaps across chunk borders depend on the order the server generated the chunks. This cannot be resolved from the client.
 - **Seed check:** if the seed hash sent by the server equals the hash of your seed, the module shows `seed verified`. Otherwise it compares the ores next to air with the prediction and shows `seed ok`, `seed?` or `seed wrong` (a heuristic).
-- A large radius with many materials switched on costs frame time.
+- A large radius needs more CPU and memory; the block checks are spread over the ticks.
 
 ## Privacy
 

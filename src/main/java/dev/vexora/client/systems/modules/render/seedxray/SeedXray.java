@@ -6,6 +6,9 @@
 package dev.vexora.client.systems.modules.render.seedxray;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import dev.vexora.client.VexoraClient;
+import dev.vexora.client.events.game.GameJoinedEvent;
 import dev.vexora.client.events.game.ReceiveMessageEvent;
 import dev.vexora.client.events.render.Render3DEvent;
 import dev.vexora.client.events.world.TickEvent;
@@ -28,17 +31,22 @@ import dev.vexora.client.utils.render.color.Color;
 import dev.vexora.client.utils.render.color.SettingColor;
 import dev.vexora.client.utils.world.Dimension;
 import meteordevelopment.orbit.EventHandler;
+import meteordevelopment.orbit.EventPriority;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -48,6 +56,7 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -214,19 +223,42 @@ public class SeedXray extends Module {
     private record Mark(BlockPos pos, OreCategory category, boolean visible, double distanceSq) {
     }
 
-    private record ChunkResult(List<OreHit> hits, SeedTools.Calibration calibration) {
+    /** A predicted ore whose block was still solid when last looked at; {@code visible} as in {@link #isShownByTheGame}. */
+    private record Standing(BlockPos pos, OreCategory category, boolean visible) {
+    }
+
+    /** What the simulation of one chunk found. */
+    private static final class ChunkResult {
+        private final List<OreHit> hits;
+        private final SeedTools.Calibration calibration;
+        /** The hits as last checked against the client's blocks; main thread only. */
+        private @Nullable List<Standing> standing;
+
+        private ChunkResult(List<OreHit> hits, SeedTools.Calibration calibration) {
+            this.hits = hits;
+            this.calibration = calibration;
+        }
+    }
+
+    /** Everything simulated since the last reset. A reset starts a new one, so a task left over from before writes where nobody reads. */
+    private static final class Simulation {
+        private final Map<Long, ChunkResult> results = new ConcurrentHashMap<>();
+        private final Set<Long> pending = ConcurrentHashMap.newKeySet();
+        private final Map<Long, Integer> failures = new ConcurrentHashMap<>();
+        private volatile @Nullable String lastError;
+        /** Built by the first task; only the worker thread that runs these tasks uses it. */
+        private @Nullable OreSimulator simulator;
     }
 
     private final Map<String, String> serverSeeds = new HashMap<>();
     /** The world or server the text in the seed setting belongs to; empty when it was typed outside any world. */
     private String seedWorld = "";
+    /** Set by a config from a build older than 1.0.0, which did not record which world its seed came from. */
+    private boolean seedWorldUnrecorded;
 
-    private final Map<Long, ChunkResult> results = new ConcurrentHashMap<>();
-    private final Set<Long> pending = ConcurrentHashMap.newKeySet();
-    private final Map<Long, Integer> failures = new ConcurrentHashMap<>();
+    private volatile Simulation simulation = new Simulation();
+    private final ArrayDeque<Long> recheck = new ArrayDeque<>();
     private @Nullable ExecutorService worker;
-    private volatile int generation;
-    private volatile @Nullable String lastError;
 
     private @Nullable ClientLevel activeLevel;
     private @Nullable Dimension activeDimension;
@@ -286,6 +318,16 @@ public class SeedXray extends Module {
                 .build()
             ));
         }
+
+        VexoraClient.EVENT_BUS.subscribe(new StaticListener());
+    }
+
+    /** Listens even while the module is off, so the seed shown and edited is always the one of the world you are in. */
+    private class StaticListener {
+        @EventHandler
+        private void onGameJoined(GameJoinedEvent event) {
+            loadSeedForWorld();
+        }
     }
 
     // Lifecycle
@@ -310,26 +352,36 @@ public class SeedXray extends Module {
         worker = null;
         activeLevel = null;
         activeDimension = null;
+        detectionWorld = null;
         resetAutoDetect();
     }
 
     private void reset() {
-        generation++;
-        results.clear();
-        pending.clear();
-        failures.clear();
+        simulation = new Simulation();
+        recheck.clear();
         marks = List.of();
         counts = Map.of();
         nearest = null;
-        lastError = null;
         alerted.clear();
         tickCounter = 0;
     }
 
     // Per-server seed memory
 
+    /**
+     * The name a seed is remembered under: the server address, or in singleplayer the save folder.
+     * {@link Utils#getWorldName()} calls every singleplayer world of 26.3 "minecraft", after a dimension folder.
+     */
+    public String worldKey() {
+        if (mc.isLocalServer() && mc.getSingleplayerServer() != null) {
+            return mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
+        }
+        return Utils.getWorldName();
+    }
+
     private void rememberSeed(String value) {
-        seedWorld = Utils.canUpdate() ? Utils.getWorldName() : "";
+        seedWorldUnrecorded = false;
+        seedWorld = Utils.canUpdate() ? worldKey() : "";
         if (seedWorld.isEmpty()) return;
 
         if (value.isBlank()) serverSeeds.remove(seedWorld);
@@ -338,12 +390,13 @@ public class SeedXray extends Module {
 
     /**
      * Puts in the seed setting the seed of the current world. A seed typed outside any world is kept and becomes this
-     * world's seed. Runs on activation: the module is subscribed too late to receive the join event itself.
+     * world's seed. Runs on every join and on activation.
      */
     private void loadSeedForWorld() {
         if (!Utils.canUpdate()) return;
+        if (seedWorldUnrecorded) recoverSeedWorld();
 
-        String key = Utils.getWorldName();
+        String key = worldKey();
         if (key.equals(seedWorld)) return;
 
         if (seedWorld.isEmpty() && !seed.get().isBlank()) {
@@ -352,6 +405,15 @@ public class SeedXray extends Module {
             setSeedWithoutRemembering(serverSeeds.getOrDefault(key, ""));
         }
         seedWorld = key;
+    }
+
+    /** A seed already saved for a world came from there, not from whichever world is joined first. */
+    private void recoverSeedWorld() {
+        String loaded = seed.get().trim();
+        serverSeeds.forEach((world, stored) -> {
+            if (stored.equals(loaded)) seedWorld = world;
+        });
+        seedWorldUnrecorded = false;
     }
 
     private void setSeedWithoutRemembering(String value) {
@@ -371,7 +433,7 @@ public class SeedXray extends Module {
         CompoundTag seeds = new CompoundTag();
         serverSeeds.forEach(seeds::putString);
         tag.put("serverSeeds", seeds);
-        tag.putString("seedWorld", seedWorld);
+        if (!seedWorldUnrecorded) tag.putString("seedWorld", seedWorld);
         return tag;
     }
 
@@ -381,13 +443,18 @@ public class SeedXray extends Module {
         serverSeeds.clear();
         for (String key : seeds.keySet()) serverSeeds.put(key, seeds.getStringOr(key, ""));
         seedWorld = tag.getStringOr("seedWorld", "");
+        seedWorldUnrecorded = !tag.contains("seedWorld");
 
         applyingStoredSeed = true;
         try {
-            return super.fromTag(tag);
+            super.fromTag(tag);
         } finally {
             applyingStoredSeed = false;
         }
+
+        // A profile loaded in a world, with the module off, must not leave another world's seed in the setting.
+        loadSeedForWorld();
+        return this;
     }
 
     // Seed resolution
@@ -409,7 +476,7 @@ public class SeedXray extends Module {
         ClientLevel level = mc.level;
         Dimension dimension = PlayerUtils.getDimension();
 
-        if (level != activeLevel) resetAutoDetect();
+        if (level != activeLevel) followServer(level);
         if (autoDetectApplies()) runAutoDetect(level);
 
         OptionalLong resolved = resolveSeed();
@@ -434,6 +501,7 @@ public class SeedXray extends Module {
 
         tickCounter++;
         if (tickCounter % SCAN_INTERVAL_TICKS == 0) schedule(level, dimension, resolved.getAsLong());
+        recheckSome(level);
         if (tickCounter % REFRESH_INTERVAL_TICKS == 0) refreshMarks(level);
     }
 
@@ -477,6 +545,11 @@ public class SeedXray extends Module {
         serverSeeds.clear();
     }
 
+    /** Test helper: drops the block checks, so the next refresh reads every simulated chunk again. */
+    public void forgetChecksForTest() {
+        for (ChunkResult result : simulation.results.values()) result.standing = null;
+    }
+
     /** Test helper: leaves the setting as if its seed came from another world. */
     public void holdForeignSeedForTest(String foreignSeed) {
         setSeedWithoutRemembering(foreignSeed);
@@ -500,12 +573,13 @@ public class SeedXray extends Module {
         ClientLevel level = mc.level;
         if (level == null) return List.of("no level");
 
+        Map<Long, ChunkResult> results = simulation.results;
         Set<Long> chunkKeys = new java.util.HashSet<>(results.keySet());
         Map<Long, OreCategory> predicted = new HashMap<>();
         for (Long key : chunkKeys) {
             ChunkResult result = results.get(key);
             if (result == null) continue;
-            for (OreHit hit : result.hits()) {
+            for (OreHit hit : result.hits) {
                 if (chunkKeys.contains(ChunkPos.pack(hit.pos().getX() >> 4, hit.pos().getZ() >> 4))) predicted.put(hit.pos().asLong(), hit.category());
             }
         }
@@ -585,6 +659,21 @@ public class SeedXray extends Module {
     private int autoTicks;
     private SeedFinder.@Nullable Search search;
     private final Set<Long> chatCandidates = new java.util.LinkedHashSet<>();
+    private @Nullable String detectionWorld;
+    private long detectionHash;
+    private boolean seedCommandSent;
+
+    /** A new level is also what a dimension change gives: only another server or another seed hash starts detection over. */
+    private void followServer(ClientLevel level) {
+        String world = worldKey();
+        long hash = serverSeedHash(level);
+        if (world.equals(detectionWorld) && hash == detectionHash) return;
+
+        if (!world.equals(detectionWorld)) seedCommandSent = false;
+        detectionWorld = world;
+        detectionHash = hash;
+        resetAutoDetect();
+    }
 
     private void resetAutoDetect() {
         if (search != null) search.cancel();
@@ -614,9 +703,10 @@ public class SeedXray extends Module {
 
                 Long known = findKnownSeed(serverHash);
                 if (known != null) applyDetectedSeed(known, "known seed");
-                else if (trySeedCommand.get()) {
+                else if (trySeedCommand.get() && !seedCommandSent) {
                     autoState = AutoState.ASKING;
                     autoTicks = 0;
+                    seedCommandSent = true;
                     ChatUtils.sendPlayerMsg("/seed", false);
                 } else startSearchOrFail(serverHash);
             }
@@ -687,7 +777,8 @@ public class SeedXray extends Module {
         autoState = AutoState.DONE;
     }
 
-    @EventHandler
+    // Before other modules rewrite the message, e.g. to add a timestamp.
+    @EventHandler(priority = EventPriority.HIGHEST)
     private void onChatMessage(ReceiveMessageEvent event) {
         if (!autoDetectApplies() || mc.level == null) return;
         if (autoState == AutoState.DONE || autoState == AutoState.FAILED) return;
@@ -696,7 +787,7 @@ public class SeedXray extends Module {
 
         // The server's own answer to /seed is authoritative, even when the server hides its hash.
         if (autoState == AutoState.ASKING) {
-            OptionalLong answer = SeedFinder.seedFromCommandAnswer(text);
+            OptionalLong answer = seedAnswer(event.getMessage());
             if (answer.isPresent()) {
                 applyDetectedSeed(answer.getAsLong(), "/seed");
                 return;
@@ -707,6 +798,18 @@ public class SeedXray extends Module {
             if (chatCandidates.size() >= MAX_CHAT_CANDIDATES) break;
             chatCandidates.add(number);
         }
+    }
+
+    /**
+     * The seed in a message that is the answer to {@code /seed}: the game's own translated message, whose words follow the
+     * client language and which nobody can send as chat, or a plain text that is exactly the English one.
+     */
+    public static OptionalLong seedAnswer(Component message) {
+        if (message.getContents() instanceof TranslatableContents contents && contents.getKey().equals("commands.seed.success")
+            && contents.getArgs().length == 1 && contents.getArgs()[0] instanceof Component value) {
+            return SeedFinder.seedFromCommandAnswer("Seed: " + value.getString());
+        }
+        return SeedFinder.seedFromCommandAnswer(message.getString());
     }
 
     private @Nullable String autoStatus() {
@@ -720,21 +823,21 @@ public class SeedXray extends Module {
 
     private void schedule(ClientLevel level, Dimension dimension, long worldSeed) {
         ExecutorService executor = worker;
-        if (executor == null || pending.size() >= MAX_QUEUED_CHUNKS) return;
+        Simulation current = simulation;
+        if (executor == null || current.pending.size() >= MAX_QUEUED_CHUNKS) return;
 
         ChunkPos center = mc.player.chunkPosition();
         int range = radius.get();
-        int taskGeneration = generation;
 
         // Drop results that left the area, so memory and drawing follow the player.
-        results.keySet().removeIf(key -> Math.abs(ChunkPos.getX(key) - center.x()) > range + 1 || Math.abs(ChunkPos.getZ(key) - center.z()) > range + 1);
+        current.results.keySet().removeIf(key -> Math.abs(ChunkPos.getX(key) - center.x()) > range + 1 || Math.abs(ChunkPos.getZ(key) - center.z()) > range + 1);
 
         List<ChunkPos> wanted = new ArrayList<>();
         for (int dx = -range; dx <= range; dx++) {
             for (int dz = -range; dz <= range; dz++) {
                 ChunkPos pos = new ChunkPos(center.x() + dx, center.z() + dz);
                 long key = pos.pack();
-                if (!results.containsKey(key) && !pending.contains(key) && failures.getOrDefault(key, 0) < MAX_CHUNK_ATTEMPTS
+                if (!current.results.containsKey(key) && !current.pending.contains(key) && current.failures.getOrDefault(key, 0) < MAX_CHUNK_ATTEMPTS
                     && hasLoadedNeighbourhood(level, pos)) wanted.add(pos);
             }
         }
@@ -742,35 +845,27 @@ public class SeedXray extends Module {
         wanted.sort(Comparator.comparingInt(pos -> (pos.x() - center.x()) * (pos.x() - center.x()) + (pos.z() - center.z()) * (pos.z() - center.z())));
 
         for (ChunkPos pos : wanted) {
-            if (pending.size() >= MAX_QUEUED_CHUNKS) break;
+            if (current.pending.size() >= MAX_QUEUED_CHUNKS) break;
 
             long key = pos.pack();
-            if (!pending.add(key)) continue;
+            if (!current.pending.add(key)) continue;
 
             try {
-                executor.execute(() -> simulate(taskGeneration, level, dimension, worldSeed, pos));
+                executor.execute(() -> simulate(current, level, dimension, worldSeed, pos));
             } catch (RejectedExecutionException e) {
-                pending.remove(key);
+                current.pending.remove(key);
                 return;
             }
         }
     }
 
-    private record SimulatorKey(ClientLevel level, Dimension dimension, long seed, boolean veins) {
-    }
-
-    private @Nullable SimulatorKey simulatorKey;
-    private @Nullable OreSimulator simulator;
-
-    /** Worker thread only. The simulator and its terrain state are built once per level, dimension, seed and veins setting. */
-    private OreSimulator simulatorFor(ClientLevel level, Dimension dimension, long worldSeed, FeaturePlan plan) {
-        SimulatorKey key = new SimulatorKey(level, dimension, worldSeed, simulateVeins.get());
-        if (simulator == null || !key.equals(simulatorKey)) {
-            VeinTerrain veins = key.veins() && dimension == Dimension.Overworld ? new VeinTerrain(worldSeed, level.palettedContainerFactory()) : null;
-            simulator = new OreSimulator(plan, worldSeed, veins);
-            simulatorKey = key;
+    /** Worker thread only. A level, dimension, seed or veins change resets, so one simulator serves a whole simulation. */
+    private OreSimulator simulatorFor(Simulation target, ClientLevel level, Dimension dimension, long worldSeed, FeaturePlan plan) {
+        if (target.simulator == null) {
+            VeinTerrain veins = simulateVeins.get() && dimension == Dimension.Overworld ? new VeinTerrain(worldSeed, level.palettedContainerFactory()) : null;
+            target.simulator = new OreSimulator(plan, worldSeed, veins);
         }
-        return simulator;
+        return target.simulator;
     }
 
     private static boolean hasLoadedNeighbourhood(ClientLevel level, ChunkPos pos) {
@@ -782,33 +877,30 @@ public class SeedXray extends Module {
         return true;
     }
 
-    private void simulate(int taskGeneration, ClientLevel level, Dimension dimension, long worldSeed, ChunkPos pos) {
+    private void simulate(Simulation target, ClientLevel level, Dimension dimension, long worldSeed, ChunkPos pos) {
         long key = pos.pack();
 
         try {
-            if (taskGeneration != generation) return;
+            if (target != simulation) return;
 
             FeaturePlan plan = FeaturePlan.get(dimension);
             if (plan == null) return;
 
             ClientOreView view = new ClientOreView(level);
-            List<OreHit> hits = simulatorFor(level, dimension, worldSeed, plan).simulateChunk(view, pos.x(), pos.z());
-            SeedTools.Calibration calibration = compare(view, pos, hits);
+            List<OreHit> hits = simulatorFor(target, level, dimension, worldSeed, plan).simulateChunk(view, pos.x(), pos.z());
 
-            if (taskGeneration == generation) {
-                results.put(key, new ChunkResult(hits, calibration));
-                failures.remove(key);
-                lastError = null;
-            }
+            target.results.put(key, new ChunkResult(hits, compare(view, pos, hits)));
+            target.failures.remove(key);
+            target.lastError = null;
         } catch (OreSimulator.MissingTerrainException e) {
             // A neighbouring chunk unloaded while we worked; the next scan retries.
         } catch (Throwable t) {
-            if (taskGeneration != generation) return;
+            if (target != simulation) return;
 
-            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
-            if (failures.merge(key, 1, Integer::sum) == 1) dev.vexora.client.VexoraClient.LOG.error("SeedXray simulation failed for chunk {}", pos, t);
+            target.lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            if (target.failures.merge(key, 1, Integer::sum) == 1) VexoraClient.LOG.error("SeedXray simulation failed for chunk {}", pos, t);
         } finally {
-            pending.remove(key);
+            target.pending.remove(key);
         }
     }
 
@@ -953,6 +1045,35 @@ public class SeedXray extends Module {
         return "Showing only: " + String.join(", ", chosen.stream().map(c -> c.title).toList()) + ".";
     }
 
+    private static List<Standing> check(ClientLevel level, ChunkResult result) {
+        List<Standing> standing = new ArrayList<>();
+        for (OreHit hit : result.hits) {
+            BlockState current = level.getBlockState(hit.pos());
+            if (current.isAir() || !current.getFluidState().isEmpty()) continue;
+
+            standing.add(new Standing(hit.pos(), hit.category(), isShownByTheGame(level, hit.pos(), current, hit.category())));
+        }
+        return standing;
+    }
+
+    /**
+     * Looks again at the blocks of a few chunks each tick, so that changes are picked up about once per refresh interval
+     * without reading everything in one frame.
+     */
+    private void recheckSome(ClientLevel level) {
+        Map<Long, ChunkResult> results = simulation.results;
+        if (recheck.isEmpty()) recheck.addAll(results.keySet());
+
+        int budget = Math.ceilDiv(results.size(), REFRESH_INTERVAL_TICKS);
+        while (budget > 0 && !recheck.isEmpty()) {
+            ChunkResult next = results.get(recheck.poll());
+            if (next == null) continue; // dropped since it was queued, e.g. after a teleport: costs nothing
+
+            next.standing = check(level, next);
+            budget--;
+        }
+    }
+
     private void refreshMarks(ClientLevel level) {
         palette.clear();
         for (OreCategory category : OreCategory.values()) {
@@ -972,40 +1093,53 @@ public class SeedXray extends Module {
         boolean includeVisible = showVisible.get();
         ChunkPos center = mc.player.chunkPosition();
         int range = radius.get();
+        int limit = maxMarks.get();
+        double alertSq = proximityAlert.get() ? (double) alertDistance.get() * alertDistance.get() : -1;
 
-        List<Mark> next = new ArrayList<>();
-        for (Map.Entry<Long, ChunkResult> chunk : results.entrySet()) {
+        // Farthest on top: only the nearest marks are kept, so a large radius never sorts everything.
+        PriorityQueue<Mark> closest = new PriorityQueue<>(Comparator.comparingDouble(Mark::distanceSq).reversed());
+        List<Mark> alerts = new ArrayList<>();
+        Map<OreCategory, Integer> counted = new EnumMap<>(OreCategory.class);
+        LongOpenHashSet taken = new LongOpenHashSet(); // veins of neighbouring chunks can claim the same block
+
+        for (Map.Entry<Long, ChunkResult> chunk : simulation.results.entrySet()) {
             long key = chunk.getKey();
             if (Math.abs(ChunkPos.getX(key) - center.x()) > range || Math.abs(ChunkPos.getZ(key) - center.z()) > range) continue;
 
-            for (OreHit hit : chunk.getValue().hits()) {
-                if (!isShownMaterial(hit.category())) continue;
+            ChunkResult result = chunk.getValue();
+            if (result.standing == null) result.standing = check(level, result);
 
-                BlockPos pos = hit.pos();
+            for (Standing ore : result.standing) {
+                if (!isShownMaterial(ore.category()) || (ore.visible() && !includeVisible)) continue;
+
+                BlockPos pos = ore.pos();
                 if (vertical > 0 && Math.abs(pos.getY() - py) > vertical) continue;
-
-                BlockState current = level.getBlockState(pos);
-                if (current.isAir() || !current.getFluidState().isEmpty()) continue;
-
-                boolean visible = isShownByTheGame(level, pos, current, hit.category());
-                if (visible && !includeVisible) continue;
+                if (!taken.add(pos.asLong())) continue;
 
                 double dx = pos.getX() + 0.5 - px;
                 double dy = pos.getY() + 0.5 - py;
                 double dz = pos.getZ() + 0.5 - pz;
-                next.add(new Mark(pos, hit.category(), visible, dx * dx + dy * dy + dz * dz));
+                double distanceSq = dx * dx + dy * dy + dz * dz;
+                counted.merge(ore.category(), 1, Integer::sum);
+
+                boolean alert = distanceSq <= alertSq && !ore.visible() && RARE.contains(ore.category());
+                if (!alert && closest.size() >= limit && distanceSq >= closest.element().distanceSq()) continue;
+
+                Mark mark = new Mark(pos, ore.category(), ore.visible(), distanceSq);
+                if (alert) alerts.add(mark);
+                closest.add(mark);
+                if (closest.size() > limit) closest.remove();
             }
         }
 
+        List<Mark> next = new ArrayList<>(closest);
         next.sort(Comparator.comparingDouble(Mark::distanceSq));
+        alerts.sort(Comparator.comparingDouble(Mark::distanceSq));
 
-        Map<OreCategory, Integer> counted = new EnumMap<>(OreCategory.class);
-        for (Mark mark : next) counted.merge(mark.category(), 1, Integer::sum);
         counts = counted;
         nearest = next.isEmpty() ? null : next.getFirst();
-        announceNearby(next);
-
-        marks = next.size() > maxMarks.get() ? List.copyOf(next.subList(0, maxMarks.get())) : List.copyOf(next);
+        announceNearby(alerts);
+        marks = List.copyOf(next);
     }
 
     @EventHandler
@@ -1046,7 +1180,7 @@ public class SeedXray extends Module {
         if (!isActive()) return new StatusView("Seed XRay is off", "Turn it on with the switch above.", GREY);
         if (activeDimension == Dimension.End) return new StatusView("No ores in the End", "Seed XRay works in the Overworld and the Nether.", GREY);
 
-        String error = lastError;
+        String error = simulation.lastError;
         if (error != null) return new StatusView("Something went wrong", error, RED);
 
         if (hashMatches()) return new StatusView("Seed confirmed", "The server confirmed the seed. Marks appear within a few seconds.", GREEN);
@@ -1094,6 +1228,15 @@ public class SeedXray extends Module {
      * (mined, or air) are skipped.
      */
     public List<NearbyOre> nearest(@Nullable OreCategory category, int limit) {
+        return nearestWhere(found -> category == null || found == category, limit);
+    }
+
+    /** Like {@link #nearest}, but only the materials that are switched on. */
+    public List<NearbyOre> nearestShown(int limit) {
+        return nearestWhere(this::isShownMaterial, limit);
+    }
+
+    private List<NearbyOre> nearestWhere(Predicate<OreCategory> wanted, int limit) {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) return List.of();
 
@@ -1103,9 +1246,10 @@ public class SeedXray extends Module {
 
         // Farthest on top, so only the best ones are kept and blocks are read only for hits that can still get in.
         PriorityQueue<NearbyOre> best = new PriorityQueue<>(Comparator.comparingDouble(NearbyOre::distance).reversed());
-        for (ChunkResult result : results.values()) {
-            for (OreHit hit : result.hits()) {
-                if (category != null && hit.category() != category) continue;
+        LongOpenHashSet taken = new LongOpenHashSet();
+        for (ChunkResult result : simulation.results.values()) {
+            for (OreHit hit : result.hits) {
+                if (!wanted.test(hit.category())) continue;
 
                 BlockPos pos = hit.pos();
                 double dx = pos.getX() + 0.5 - px;
@@ -1115,7 +1259,7 @@ public class SeedXray extends Module {
                 if (best.size() >= limit && distance >= best.element().distance()) continue;
 
                 BlockState current = level.getBlockState(pos);
-                if (current.isAir() || !current.getFluidState().isEmpty()) continue;
+                if (current.isAir() || !current.getFluidState().isEmpty() || !taken.add(pos.asLong())) continue;
 
                 best.add(new NearbyOre(pos, hit.category(), distance, isShownByTheGame(level, pos, current, hit.category())));
                 if (best.size() > limit) best.remove();
@@ -1177,6 +1321,7 @@ public class SeedXray extends Module {
 
     /** Forgets the detection state so the automatic seed detection runs again from the start. */
     public void restartAutoDetect() {
+        seedCommandSent = false;
         resetAutoDetect();
         warnedNoSeed = false;
     }
@@ -1192,14 +1337,10 @@ public class SeedXray extends Module {
 
     private static final Set<OreCategory> RARE = java.util.EnumSet.of(OreCategory.DIAMOND, OreCategory.EMERALD, OreCategory.ANCIENT_DEBRIS);
 
-    private void announceNearby(List<Mark> sorted) {
-        if (!proximityAlert.get()) return;
-
-        double limit = alertDistance.get();
+    /** @param rareNearby hidden rare ores within the alert distance, nearest first */
+    private void announceNearby(List<Mark> rareNearby) {
         int announced = 0;
-        for (Mark mark : sorted) {
-            if (mark.distanceSq() > limit * limit) break;
-            if (!RARE.contains(mark.category()) || mark.visible()) continue;
+        for (Mark mark : rareNearby) {
             if (!alerted.add(mark.pos().asLong())) continue;
 
             info("%s %d blocks away at %d %d %d".formatted(mark.category().title, Math.round(Math.sqrt(mark.distanceSq())), mark.pos().getX(), mark.pos().getY(), mark.pos().getZ()));
@@ -1211,7 +1352,7 @@ public class SeedXray extends Module {
 
     private SeedTools.Calibration totalCalibration() {
         SeedTools.Calibration total = new SeedTools.Calibration(0, 0);
-        for (ChunkResult result : results.values()) total = total.plus(result.calibration());
+        for (ChunkResult result : simulation.results.values()) total = total.plus(result.calibration);
         return total;
     }
 
@@ -1244,13 +1385,13 @@ public class SeedXray extends Module {
         else if (status.startsWith("seed?") || status.startsWith("searching") || status.startsWith("asking")) rgb = 0xFFD54A;
         else rgb = 0xFF5252;
 
-        return new HudSnapshot(true, status == null ? "" : status, rgb, results.size(), pending.size(), shown, closestCategory, distance);
+        return new HudSnapshot(true, status == null ? "" : status, rgb, simulation.results.size(), simulation.pending.size(), shown, closestCategory, distance);
     }
 
     @Override
     public String getInfoString() {
         if (activeDimension == Dimension.End) return "no ores";
-        if (lastError != null) return "error";
+        if (simulation.lastError != null) return "error";
         if (hashMatches()) return "seed verified";
 
         String auto = autoStatus();

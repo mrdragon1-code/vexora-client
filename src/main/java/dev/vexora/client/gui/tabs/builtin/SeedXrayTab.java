@@ -145,7 +145,11 @@ public class SeedXrayTab extends Tab {
             radiusRow.add(theme.label("Radius (chunks)"));
             WIntEdit radius = radiusRow.add(theme.intEdit(module.radius(), SeedXray.MIN_RADIUS, SeedXray.MAX_RADIUS, SeedXray.MIN_RADIUS, SeedXray.MAX_RADIUS)).expandX().widget();
             radius.tooltip = "How far around you Seed XRay looks. One chunk is 16 blocks. A bigger radius sees farther but takes more work.";
-            radius.action = () -> module.setRadius(radius.get());
+            radius.action = () -> {
+                module.setRadius(radius.get());
+                // A typed value outside the limits is clamped by the module: show the one in use.
+                if (radius.get() != module.radius()) radius.set(module.radius());
+            };
             radius.actionOnRelease = module::refreshNow;
 
             WSection materialsSection = add(theme.section("Choose the ores one by one", true)).expandX().widget();
@@ -183,6 +187,7 @@ public class SeedXrayTab extends Tab {
                 enabled.action = () -> {
                     module.setMaterialEnabled(category, enabled.checked);
                     presetDropdown.set(module.currentPreset());
+                    fillNearest(module);
                 };
                 materials.row();
             }
@@ -255,7 +260,7 @@ public class SeedXrayTab extends Tab {
 
         private void fillNearest(SeedXray module) {
             nearestTable.clear();
-            List<SeedXray.NearbyOre> ores = module.nearest(null, 6);
+            List<SeedXray.NearbyOre> ores = module.nearestShown(6);
 
             if (ores.isEmpty()) {
                 nearestTable.add(theme.label(module.isActive() ? "Nothing marked yet." : "Turn Seed XRay on to see predicted ores."));
