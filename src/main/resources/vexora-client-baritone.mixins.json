@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "dev.vexora.client.mixin.baritone",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "plugin": "dev.vexora.client.MixinPlugin",
   "client": [
     "ComeCommandMixin"
