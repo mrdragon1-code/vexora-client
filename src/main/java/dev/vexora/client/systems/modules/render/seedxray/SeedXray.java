@@ -352,6 +352,7 @@ public class SeedXray extends Module {
         worker = null;
         activeLevel = null;
         activeDimension = null;
+        activeSeed = OptionalLong.empty();
         detectionWorld = null;
         resetAutoDetect();
     }
