@@ -47,6 +47,9 @@ public class Font {
         // create and initialise packing context
         STBTTPackContext packContext = STBTTPackContext.create();
         STBTruetype.stbtt_PackBegin(packContext, bitmap, size, size, 0 ,1);
+        // For a missing character stb copies a stand-in from the same position in its range. In a shorter range that
+        // position lies outside the buffer, which can crash the game (Rajdhani, at the infinity symbol)
+        STBTruetype.stbtt_PackSetSkipMissingCodepoints(packContext, true);
 
         // create the pack range, populate with the specific packing ranges
         STBTTPackRange.Buffer packRange = STBTTPackRange.create(cdata.length);
@@ -79,6 +82,9 @@ public class Font {
             int offset = packRange.get(i).first_unicode_codepoint_in_range();
 
             for (int j = 0; j < cbuf.capacity(); j++) {
+                // A character the font does not have is left out and drawn as a space
+                if (j + offset != ' ' && STBTruetype.stbtt_FindGlyphIndex(fontInfo, j + offset) == 0) continue;
+
                 STBTTPackedchar packedChar = cbuf.get(j);
 
                 float ipw = 1f / size; // pixel width and height
