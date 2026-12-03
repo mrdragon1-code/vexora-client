@@ -5,16 +5,21 @@
 
 package dev.vexora.client.utils;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.vexora.client.VexoraClient;
 import dev.vexora.client.events.game.GameJoinedEvent;
+import dev.vexora.client.events.game.GameLeftEvent;
 import dev.vexora.client.events.world.TickEvent;
 import dev.vexora.client.commands.Commands;
 import dev.vexora.client.gui.GuiThemes;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.gui.tabs.Tabs;
 import dev.vexora.client.gui.tabs.builtin.SeedXrayTab;
+import dev.vexora.client.gui.themes.vexora.VexoraGuiTheme;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.modules.Modules;
+import dev.vexora.client.systems.modules.misc.DiscordPresence;
 import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
 import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
@@ -23,8 +28,13 @@ import dev.vexora.client.utils.player.PlayerUtils;
 import dev.vexora.client.utils.world.Dimension;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -49,13 +59,31 @@ import static dev.vexora.client.VexoraClient.mc;
  * Automatic in-game check, only active with {@code -Dvexora.selftest=true}. It joins nothing by itself: start the game with
  * a singleplayer world (quick play). It then tests the seed auto-detection, compares the ore prediction with the real
  * blocks of the world, and takes screenshots to check that the HUD and the menu watermark really draw something. Results go
- * to the log lines starting with {@code [VEXORA-TEST]} and to {@code vexora-client/selftest.txt}.
+ * to the log lines starting with {@code [VEXORA-TEST]} and to {@code vexora-client/selftest.txt}. At the end it shows every
+ * style in the Vexora GUI, leaves the world and photographs the title screen at several GUI scales and window shapes, then
+ * the options. Whatever it changed is put back, also when the world is left in the middle of the test.
  */
 public final class VexoraSelfTest {
     private enum Phase {
         WAIT_WORLD, AUTO_DETECT, SIMULATE, GROUND_TRUTH, WIDE_RADIUS,
-        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, FINISH
+        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, WORLD_CHECKS, STYLE_GUI, TITLE, OPTIONS, FINISH
     }
+
+    /** One look at the title screen; a width of 0 keeps the window as it is. */
+    private record TitleShot(String name, VexoraStyle style, boolean artwork, int guiScale, int width, int height) {
+    }
+
+    private static final List<TitleShot> TITLE_SHOTS = List.of(
+        new TitleShot("ink-gold", VexoraStyle.InkGold, true, 2, 0, 0),
+        new TitleShot("night-teal", VexoraStyle.NightTeal, true, 2, 0, 0),
+        new TitleShot("slate-red", VexoraStyle.SlateRed, true, 2, 0, 0),
+        new TitleShot("scale-1", VexoraStyle.NightTeal, true, 1, 0, 0),
+        new TitleShot("scale-3", VexoraStyle.NightTeal, true, 3, 0, 0),
+        new TitleShot("scale-4", VexoraStyle.NightTeal, true, 4, 0, 0),
+        new TitleShot("wide-21-9", VexoraStyle.SlateRed, true, 2, 1680, 720),
+        new TitleShot("small-16-9", VexoraStyle.InkGold, true, 3, 1280, 720),
+        new TitleShot("vanilla", VexoraStyle.NightTeal, false, 2, 1280, 720)
+    );
 
     private static final int SIMULATE_TIMEOUT_TICKS = 20 * 240;
     private static final int AUTO_DETECT_TIMEOUT_TICKS = 20 * 20;
@@ -75,6 +103,17 @@ public final class VexoraSelfTest {
     private boolean shotRequested;
     private int resolvedAt = -1;
     private static boolean exitWhenDone;
+    private int shotIndex;
+    private int waitTicks;
+    private VexoraStyle originalStyle;
+    private boolean originalMainMenu;
+    private int originalGuiScale;
+    private int originalWidth;
+    private int originalHeight;
+    private boolean originalFullscreen;
+    private Boolean originalPauseOnLostFocus;
+    private Boolean originalMenuWatermark;
+    private Boolean originalXrayActive;
 
     private static String readFlag(File flag) {
         try {
@@ -104,10 +143,42 @@ public final class VexoraSelfTest {
         worldTicks = 0;
     }
 
+    /** Leaving the world in the middle of the test ends it; the game stays open for whoever left. */
+    @EventHandler
+    private void onLeft(GameLeftEvent event) {
+        if (phase == null || outsideWorld()) return;
+
+        log("stopped: the world was left during " + phase);
+        if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) {
+            restorePlayer();
+            log("nether: if the world closed before that, put the player back by hand");
+        }
+        exitWhenDone = false;
+        next(Phase.FINISH);
+    }
+
+    private boolean outsideWorld() {
+        return phase.ordinal() >= Phase.TITLE.ordinal();
+    }
+
     @EventHandler
     private void onTick(TickEvent.Post event) {
-        if (mc.level == null || mc.player == null || phase == null) return;
+        if (phase == null) return;
+        if (!outsideWorld() && (mc.level == null || mc.player == null)) return;
 
+        try {
+            step();
+        } catch (RuntimeException e) {
+            // A mistake of the test must not take the game down with it
+            VexoraClient.LOG.error("[VEXORA-TEST] failed during {}", phase, e);
+            log("failed during " + phase + ": " + e);
+            if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) restorePlayer();
+            if (phase == Phase.FINISH) phase = null;
+            else next(Phase.FINISH);
+        }
+    }
+
+    private void step() {
         worldTicks++;
         phaseTicks++;
         SeedXray module = Modules.get().get(SeedXray.class);
@@ -115,6 +186,9 @@ public final class VexoraSelfTest {
         switch (phase) {
             case WAIT_WORLD -> {
                 if (worldTicks < 100) return;
+                originalPauseOnLostFocus = mc.options.pauseOnLostFocus;
+                originalMenuWatermark = Config.get().menuWatermark.get();
+                originalXrayActive = module.isActive();
                 mc.options.pauseOnLostFocus = false;
                 log("world ready: singleplayer=" + mc.isLocalServer() + ", dimension=" + mc.level.dimension().identifier());
                 if (module.isActive()) module.disable();
@@ -190,9 +264,7 @@ public final class VexoraSelfTest {
                 boolean settled = phaseTicks - idleSince >= 200;
                 if (settled || phaseTicks >= SIMULATE_TIMEOUT_TICKS) {
                     measureRefresh(module);
-                    module.setRadius(originalRadius);
-                    mc.options.renderDistance().set(originalRenderDistance);
-                    mc.options.broadcastOptions();
+                    restoreRadius(module);
                     next(Phase.SHOT_HUD_ON);
                 }
             }
@@ -323,14 +395,25 @@ public final class VexoraSelfTest {
             }
             case NETHER_BACK -> {
                 module.disable();
-                runServerCommand("execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ);
-                runServerCommand("gamemode " + originalMode + " @a");
-                log("nether: player restored to " + originalMode + " in the overworld");
-                next(Phase.FINISH);
+                restorePlayer();
+                next(Phase.WORLD_CHECKS);
             }
-            case FINISH -> {
+            case WORLD_CHECKS -> {
                 checkSeedPerWorld(module);
                 checkWorldDataCopy();
+                originalStyle = Config.get().style.get();
+                originalMainMenu = Config.get().mainMenu.get();
+                originalGuiScale = mc.options.guiScale().get();
+                originalWidth = mc.getWindow().getScreenWidth();
+                originalHeight = mc.getWindow().getScreenHeight();
+                originalFullscreen = mc.options.fullscreen().get();
+                next(Phase.STYLE_GUI);
+            }
+            case STYLE_GUI -> styleGui();
+            case TITLE -> titleShot();
+            case OPTIONS -> options();
+            case FINISH -> {
+                restore(module);
                 log("DONE");
                 try {
                     File file = new File(VexoraClient.FOLDER, "selftest.txt");
@@ -344,6 +427,185 @@ public final class VexoraSelfTest {
             default -> {
             }
         }
+    }
+
+    /** The Vexora GUI in each style, then out to the title screen. */
+    private void styleGui() {
+        VexoraStyle style = VexoraStyle.values()[shotIndex];
+        if (phaseTicks == 100) {
+            Config.get().style.set(style);
+            Tabs.get().getFirst().openScreen(GuiThemes.get());
+        }
+        if (phaseTicks == 150) shoot("gui-" + style.name());
+        if (!shotReady()) return;
+
+        take();
+        if (GuiThemes.get() instanceof VexoraGuiTheme theme) log("style " + style + ": theme " + GuiThemes.get().name + ", accent=" + theme.accentColor.get() + ", slider=" + theme.sliderLeft.get());
+        mc.gui.setScreen(null);
+
+        if (++shotIndex < VexoraStyle.values().length) {
+            next(Phase.STYLE_GUI);
+        } else {
+            checkDiscordWithoutId();
+            shotIndex = 0;
+            next(Phase.TITLE);
+            mc.disconnectFromWorld(Component.literal("Vexora self-test"));
+        }
+    }
+
+    /** Without an application ID the presence must switch itself off instead of borrowing another application. */
+    private void checkDiscordWithoutId() {
+        DiscordPresence presence = Modules.get().get(DiscordPresence.class);
+        if (presence.isActive() || !presence.settings.get("application-id").get().equals("")) {
+            log("discord presence: configured here, not touched");
+            return;
+        }
+
+        presence.enable();
+        log("discord presence without an ID: active=" + presence.isActive() + " -> " + (presence.isActive() ? "WRONG" : "SWITCHED ITSELF OFF"));
+    }
+
+    private boolean onTitleScreen() {
+        if (mc.level == null && mc.gui.screen() instanceof TitleScreen) return true;
+
+        if (mc.level == null && ++waitTicks > 200) mc.gui.setScreen(new TitleScreen());
+        phaseTicks = 0;
+        return false;
+    }
+
+    private void titleShot() {
+        if (!onTitleScreen()) return;
+
+        TitleShot shot = TITLE_SHOTS.get(shotIndex);
+        if (phaseTicks == 10) {
+            Config.get().style.set(shot.style());
+            Config.get().mainMenu.set(shot.artwork());
+            if (shot.width() > 0) mc.getWindow().setWindowed(shot.width(), shot.height());
+            mc.options.guiScale().set(shot.guiScale());
+        }
+        if (phaseTicks == 30) {
+            mc.resizeGui();
+            mc.gui.setScreen(new TitleScreen());
+        }
+        if (phaseTicks == 80) shoot("title-" + shot.name());
+        if (!shotReady()) return;
+
+        take();
+        log("title " + shot.name() + ": window " + shotWidth + "x" + shotHeight + ", GUI scale " + mc.getWindow().getGuiScale() + ", buttons: " + buttonLabels());
+        if (++shotIndex < TITLE_SHOTS.size()) next(Phase.TITLE);
+        else next(Phase.OPTIONS);
+    }
+
+    /**
+     * The title screen's Discord button (not pressed: it would open the browser), the options in the style and Vexora's two
+     * buttons there, then the same options with the vanilla look.
+     */
+    private void options() {
+        if (phaseTicks == 10) {
+            Config.get().style.set(VexoraStyle.SlateRed);
+            Config.get().mainMenu.set(true);
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+            mc.gui.setScreen(new TitleScreen());
+        }
+        if (phaseTicks == 30) {
+            log("title icon buttons: " + mc.gui.screen().children().stream()
+                .filter(child -> child instanceof SpriteIconButton)
+                .map(child -> (SpriteIconButton) child)
+                .map(button -> "'" + button.getMessage().getString() + "' at " + button.getX() + "," + button.getY())
+                .toList());
+            mc.gui.setScreen(new OptionsScreen(mc.gui.screen(), mc.options));
+        }
+        if (phaseTicks == 60) shoot("options");
+        if (phaseTicks == 80) {
+            take();
+            VexoraStyle before = Config.get().style.get();
+            press("Theme: ");
+            log("options theme button: " + before + " -> " + Config.get().style.get() + ", buttons: " + buttonLabels());
+        }
+        if (phaseTicks == 100) shoot("options-next-style");
+        if (phaseTicks == 120) {
+            take();
+            press("Vexora GUI");
+            log("options GUI button opened " + screenName());
+        }
+        if (phaseTicks == 160) shoot("options-vexora-gui");
+        if (phaseTicks == 180) {
+            take();
+            mc.gui.screen().onClose();
+        }
+        if (phaseTicks == 200) {
+            log("closing the GUI returns to " + screenName());
+            mc.gui.setScreen(new VideoSettingsScreen(mc.gui.screen(), mc, mc.options));
+        }
+        if (phaseTicks == 230) shoot("options-video");
+        if (phaseTicks == 250) {
+            take();
+            Config.get().mainMenu.set(false);
+            mc.gui.setScreen(new OptionsScreen(new TitleScreen(), mc.options));
+        }
+        if (phaseTicks == 280) shoot("options-vanilla");
+        if (phaseTicks == 300) {
+            take();
+            next(Phase.FINISH);
+        }
+    }
+
+    private String screenName() {
+        return mc.gui.screen() == null ? "no screen" : mc.gui.screen().getClass().getSimpleName();
+    }
+
+    private void restoreRadius(SeedXray module) {
+        if (originalRenderDistance == 0) return;
+
+        module.setRadius(originalRadius);
+        mc.options.renderDistance().set(originalRenderDistance);
+        mc.options.broadcastOptions();
+        originalRenderDistance = 0;
+    }
+
+    private void restorePlayer() {
+        runServerCommand("execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ);
+        runServerCommand("gamemode " + originalMode + " @a");
+        log("nether: asked to restore the player to " + originalMode + " in the overworld");
+    }
+
+    /** Puts back whatever the test has changed so far. */
+    private void restore(SeedXray module) {
+        SeedXray.setLocalAutoDetectTest(false);
+        restoreRadius(module);
+        if (originalPauseOnLostFocus != null) mc.options.pauseOnLostFocus = originalPauseOnLostFocus;
+        if (originalMenuWatermark != null) Config.get().menuWatermark.set(originalMenuWatermark);
+        if (originalXrayActive != null && module.isActive() != originalXrayActive) module.toggle();
+
+        if (originalStyle != null) {
+            Config.get().style.set(originalStyle);
+            Config.get().mainMenu.set(originalMainMenu);
+            mc.options.guiScale().set(originalGuiScale);
+            if (originalFullscreen) mc.getWindow().setFullscreen(true);
+            else mc.getWindow().setWindowed(originalWidth, originalHeight);
+            mc.resizeGui();
+        }
+
+        mc.options.save();
+    }
+
+    private List<String> buttonLabels() {
+        return mc.gui.screen().children().stream()
+            .filter(child -> child instanceof Button)
+            .map(child -> ((Button) child).getMessage().getString())
+            .filter(label -> label.startsWith("Vexora") || label.startsWith("Theme"))
+            .toList();
+    }
+
+    private void press(String label) {
+        for (var child : List.copyOf(mc.gui.screen().children())) {
+            if (child instanceof Button button && button.getMessage().getString().startsWith(label)) {
+                button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                return;
+            }
+        }
+        log("no button starting with '" + label + "'");
     }
 
     /** Only the vanilla /seed answer may set the seed: a chat line that merely contains it must not. */
@@ -485,7 +747,8 @@ public final class VexoraSelfTest {
         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command));
     }
     private int brightness(int[] shot, double fx, double fy) {
-        if (shot.length == 0) return -1;
+        // -1 when there is no shot, or the window changed size since it was taken
+        if (shot.length == 0 || shot.length != shotWidth * shotHeight) return -1;
         int x = (int) (shotWidth * fx);
         int y = (int) (shotHeight * fy);
         int p = shot[y * shotWidth + x];

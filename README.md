@@ -14,6 +14,20 @@ Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, 
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 and the Vexora jar from the release into the `mods` folder.
 3. In game, press **Right Shift** to open the GUI and go to the **Seed XRay** tab. The Discord icon at the end of the top bar opens the server.
 
+## Styles
+
+Vexora comes with three looks and its own artwork: **Ink Gold**, **Night Teal** (default) and **Slate Red**. A style paints the game's menus (artwork, buttons and sliders), the backdrop and windows of the Vexora GUI and the GUI colors. Pick it with the **Theme** button at the bottom of Minecraft's **Options** screen or with the `style` setting in the Config tab. Colors you changed yourself are kept, and the *Vexora Mono* theme stays black and white. The **Vexora GUI** button next to it opens the GUI, with or without a world. On the title screen the Discord icon beside the small buttons opens the Vexora server. Switch off `vexora-main-menu` to get the vanilla menus back.
+
+## Discord presence
+
+The module **discord-presence** (Misc, off by default) shows *Vexora Client* with its icon as your activity on Discord. Discord takes the name and the picture from a Discord application, which you create once:
+
+1. Create an application named `Vexora Client` in the [Discord developer portal](https://discord.com/developers/applications).
+2. Under *Rich Presence → Art Assets*, upload one of the pictures in [`tools/discord/`](tools/discord) with the name `vexora`.
+3. Copy the *Application ID* from *General Information* into the module setting `application-id`, then switch the module on.
+
+By default the activity shows the Minecraft version and "In game" or the menu you are in: no player name, server or world. Discord's own game detection may list Minecraft next to it, which you can turn off in Discord's activity settings. The module only sets your activity; it does not change Discord's in-game overlay.
+
 ## Seed XRay
 
 Servers with anti-xray (Paper engine modes, Orebfuscator) never send hidden ores to the client, so a normal X-ray cannot show them. Seed XRay does not read those blocks at all. It replays the game's own ore generation for every loaded chunk from the **world seed** and marks the result, in the Overworld and in the Nether.
@@ -54,7 +68,7 @@ In one singleplayer test world the prediction found 97.8% of the real ores in th
 ## Privacy
 
 - No requests to upstream servers: the online-player ping, the cape lists and the addon commit checks are removed.
-- Discord Rich Presence is not switched on at first start.
+- `discord-presence` is not switched on at first start and needs your own application ID. It talks to the Discord app on your computer, and Discord shows your activity to others according to your Discord settings.
 - `server-spoof` is switched on at first start: client brand `vanilla`, and the `fabric` / `minecraft:register` channels are not sent.
 
 ## Build from source

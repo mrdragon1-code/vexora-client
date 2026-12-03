@@ -94,9 +94,16 @@ public class GuiThemes {
                 e.printStackTrace();
             }
 
+            applyStyle(VexoraStyle.current());
+
             // Save global gui settings with the new theme
             saveGlobal();
         }
+    }
+
+    /** Gives the selected theme the colours of a style. Does nothing before a theme is selected. */
+    public static void applyStyle(VexoraStyle style) {
+        if (theme instanceof VexoraGuiTheme vexora) vexora.applyStyle(style);
     }
 
     public static GuiTheme get() {

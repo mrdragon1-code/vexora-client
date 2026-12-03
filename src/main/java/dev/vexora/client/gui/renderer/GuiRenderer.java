@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.Stack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import dev.vexora.client.VexoraClient;
 import dev.vexora.client.gui.GuiTheme;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.gui.renderer.operations.TextOperation;
 import dev.vexora.client.gui.renderer.packer.GuiTexture;
 import dev.vexora.client.gui.renderer.packer.TexturePacker;
@@ -49,6 +50,7 @@ public class GuiRenderer {
 
     private final Renderer2D r = new Renderer2D(false);
     private final Renderer2D rTex = new Renderer2D(true);
+    private final Renderer2D rPattern = new Renderer2D(true);
 
     private final Pool<Scissor> scissorPool = new Pool<>(Scissor::new);
     private final Stack<Scissor> scissorStack = new ObjectArrayList<>();
@@ -108,6 +110,7 @@ public class GuiRenderer {
 
     public void beginRender() {
         r.begin();
+        rPattern.begin();
         rTex.begin();
     }
 
@@ -119,9 +122,12 @@ public class GuiRenderer {
         if (scissor != null) scissor.push();
 
         r.end();
+        rPattern.end();
         rTex.end();
 
         r.render();
+        Texture pattern = VexoraStyle.current().panelTexture();
+        rPattern.render("u_Texture", pattern.getTextureView(), pattern.getSampler());
         rTex.render("u_Texture", TEXTURE.getTextureView(), TEXTURE.getSampler());
 
         // Normal text
@@ -141,6 +147,23 @@ public class GuiRenderer {
         texts.clear();
 
         if (scissor != null) scissor.pop();
+    }
+
+    /**
+     * The body of a window: its background and over it the pattern of the current style, repeating at its own size. It is
+     * a layer of its own, so nothing drawn before shows through the pattern and all that follows lies on top of it.
+     */
+    public void patternedPanel(double x, double y, double width, double height, Color background) {
+        newLayer();
+        quad(x, y, width, height, background);
+        double tile = theme.scale(256);
+        rPattern.texQuad(x, y, width, height, 0, 0, 0, width / tile, height / tile, WHITE);
+        newLayer();
+    }
+
+    private void newLayer() {
+        endRender(scissorStack.top());
+        beginRender();
     }
 
     public void scissorStart(double x, double y, double width, double height) {
@@ -217,6 +240,7 @@ public class GuiRenderer {
 
     public void setAlpha(double a) {
         r.setAlpha(a);
+        rPattern.setAlpha(a);
         rTex.setAlpha(a);
 
         theme.textRenderer().setAlpha(a);

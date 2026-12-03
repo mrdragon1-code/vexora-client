@@ -8,6 +8,7 @@ package dev.vexora.client.mixin;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.vexora.client.VexoraClient;
 import dev.vexora.client.commands.Commands;
+import dev.vexora.client.gui.VexoraBackdrop;
 import dev.vexora.client.gui.VexoraWatermark;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.modules.Modules;
@@ -42,6 +43,15 @@ public abstract class ScreenMixin {
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/Screen;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", shift = At.Shift.AFTER))
     private void vexora$vexoraWatermark(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
         VexoraWatermark.render((Screen) (Object) this, graphics);
+    }
+
+    @Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
+    private void vexora$menuArtwork(GuiGraphicsExtractor graphics, float a, CallbackInfo ci) {
+        if (!VexoraBackdrop.replacesMenus()) return;
+
+        Screen screen = (Screen) (Object) this;
+        VexoraBackdrop.art(graphics, screen.width, screen.height, 1);
+        ci.cancel();
     }
 
     @Inject(method = "extractTransparentBackground", at = @At("HEAD"), cancellable = true)

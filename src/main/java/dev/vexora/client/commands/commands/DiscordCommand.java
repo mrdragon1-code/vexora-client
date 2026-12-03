@@ -9,10 +9,13 @@ import com.mojang.blaze3d.Blaze3D;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.vexora.client.commands.Command;
 import dev.vexora.client.systems.config.Config;
+import dev.vexora.client.utils.render.VexoraToast;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
+
+import static dev.vexora.client.VexoraClient.mc;
 
 /** Opens the Vexora Discord server. The invite link is a setting (Config tab, "discord-invite"). */
 public class DiscordCommand extends Command {
@@ -27,6 +30,12 @@ public class DiscordCommand extends Command {
             if (problem != null) warning("%s", problem);
             return SINGLE_SUCCESS;
         });
+    }
+
+    /** For the buttons outside a world, where there is no chat to answer in. */
+    public static void openInviteOrTell() {
+        String problem = openInvite();
+        if (problem != null) mc.gui.toastManager().addToast(new VexoraToast.Builder("Discord").text(problem).build());
     }
 
     /**

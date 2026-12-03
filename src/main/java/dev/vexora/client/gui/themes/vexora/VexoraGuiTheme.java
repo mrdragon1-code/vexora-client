@@ -7,6 +7,7 @@ package dev.vexora.client.gui.themes.vexora;
 
 import dev.vexora.client.gui.DefaultSettingsWidgetFactory;
 import dev.vexora.client.gui.GuiTheme;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.gui.WidgetScreen;
 import dev.vexora.client.gui.renderer.packer.GuiTexture;
 import dev.vexora.client.gui.themes.vexora.widgets.*;
@@ -31,6 +32,9 @@ import dev.vexora.client.systems.modules.Module;
 import dev.vexora.client.utils.render.color.Color;
 import dev.vexora.client.utils.render.color.SettingColor;
 import org.apache.commons.lang3.SystemUtils;
+
+import java.util.Arrays;
+import java.util.function.Function;
 
 import static dev.vexora.client.VexoraClient.mc;
 
@@ -149,12 +153,12 @@ public class VexoraGuiTheme extends GuiTheme {
     public final ThreeStateColorSetting sliderHandle = new ThreeStateColorSetting(
         sgSlider,
         "slider-handle",
-        new SettingColor(130, 0, 255),
-        new SettingColor(140, 30, 255),
-        new SettingColor(150, 60, 255)
+        new SettingColor(VexoraStyle.NightTeal.accent),
+        new SettingColor(VexoraStyle.NightTeal.hovered),
+        new SettingColor(VexoraStyle.NightTeal.pressed)
     );
 
-    public final Setting<SettingColor> sliderLeft = color(sgSlider, "slider-left", "Color of slider left part.", new SettingColor(100, 35, 170));
+    public final Setting<SettingColor> sliderLeft = color(sgSlider, "slider-left", "Color of slider left part.", new SettingColor(VexoraStyle.NightTeal.sliderLeft));
     public final Setting<SettingColor> sliderRight = color(sgSlider, "slider-right", "Color of slider right part.", new SettingColor(50, 50, 50));
 
     // Starscript
@@ -170,6 +174,15 @@ public class VexoraGuiTheme extends GuiTheme {
     private final Setting<SettingColor> starscriptKeywords = color(sgStarscript, "starscript-keywords", "Color of keywords in Starscript code.", new SettingColor(204, 120, 50));
     private final Setting<SettingColor> starscriptAccessedObjects = color(sgStarscript, "starscript-accessed-objects", "Color of accessed objects (before a dot) in Starscript code.", new SettingColor(152, 118, 170));
 
+    /** The purple sliders of earlier builds: stock colours too, so a style replaces them. */
+    private static final SettingColor OLD_SLIDER_LEFT = new SettingColor(100, 35, 170);
+    private static final SettingColor OLD_HANDLE = new SettingColor(130, 0, 255);
+    private static final SettingColor OLD_HANDLE_HOVERED = new SettingColor(140, 30, 255);
+    private static final SettingColor OLD_HANDLE_PRESSED = new SettingColor(150, 60, 255);
+
+    /** The black and white theme keeps its own colours and plain panels, whatever the style. */
+    private final boolean mono;
+
     public VexoraGuiTheme() {
         this("Vexora", false);
     }
@@ -177,6 +190,7 @@ public class VexoraGuiTheme extends GuiTheme {
     /** @param mono true for the black and white palette; the colour settings stay editable either way */
     public VexoraGuiTheme(String name, boolean mono) {
         super(name);
+        this.mono = mono;
 
         settingsFactory = new DefaultSettingsWidgetFactory(this);
         if (mono) applyMonoPalette();
@@ -211,12 +225,38 @@ public class VexoraGuiTheme extends GuiTheme {
         sliderRight.set(new SettingColor(45, 45, 45));
     }
 
+    public boolean usesStyle() {
+        return !mono;
+    }
+
+    /** Puts the colours of a style on the settings that still hold a stock colour; colours the user picked stay. */
+    public void applyStyle(VexoraStyle style) {
+        if (mono) return;
+
+        restyle(accentColor, style, s -> s.accent);
+        restyle(checkboxColor, style, s -> s.accent);
+        restyle(headerColor, style, s -> s.header);
+        restyle(sliderLeft, style, s -> s.sliderLeft, OLD_SLIDER_LEFT);
+        restyle(sliderHandle.normal, style, s -> s.accent, OLD_HANDLE);
+        restyle(sliderHandle.hovered, style, s -> s.hovered, OLD_HANDLE_HOVERED);
+        restyle(sliderHandle.pressed, style, s -> s.pressed, OLD_HANDLE_PRESSED);
+    }
+
+    private void restyle(Setting<SettingColor> setting, VexoraStyle style, Function<VexoraStyle, SettingColor> color, SettingColor... older) {
+        SettingColor value = setting.get();
+        boolean stock = Arrays.stream(VexoraStyle.values()).anyMatch(s -> value.equals(color.apply(s))) || Arrays.asList(older).contains(value);
+        if (stock) setting.set(new SettingColor(color.apply(style)));
+    }
+
     private Setting<SettingColor> color(SettingGroup group, String name, String description, SettingColor color) {
-        return group.add(new ColorSetting.Builder()
-            .name(name + "-color")
-            .description(description)
-            .defaultValue(color)
-            .build());
+        return group.add(new ColorSetting(name + "-color", description, color, null, null, null) {
+            @Override
+            public void reset() {
+                super.reset();
+                // The stock color is the one of the default style: put the current style's in its place
+                applyStyle(VexoraStyle.current());
+            }
+        });
     }
 
     private Setting<SettingColor> color(String name, String description, SettingColor color) {

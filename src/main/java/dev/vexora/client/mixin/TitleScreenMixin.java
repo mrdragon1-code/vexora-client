@@ -6,9 +6,15 @@
 package dev.vexora.client.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.vexora.client.VexoraClient;
+import dev.vexora.client.commands.commands.DiscordCommand;
+import dev.vexora.client.gui.VexoraBackdrop;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.utils.player.TitleScreenCredits;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.LogoRenderer;
+import net.minecraft.client.gui.components.SpriteIconButton;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -16,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -23,6 +30,32 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class TitleScreenMixin extends Screen {
     public TitleScreenMixin(Component title) {
         super(title);
+    }
+
+    /** The Discord button takes the free place after the row of icon buttons. */
+    @Inject(method = "init", at = @At("TAIL"))
+    private void vexora$addDiscordButton(CallbackInfo ci) {
+        if (!VexoraBackdrop.replacesMenus()) return;
+
+        SpriteIconButton last = null;
+        for (GuiEventListener child : children()) {
+            if (child instanceof SpriteIconButton icon && (last == null || icon.getX() > last.getX())) last = icon;
+        }
+        if (last == null) return;
+
+        SpriteIconButton discord = SpriteIconButton.builder(Component.literal("Vexora Discord"), _ -> DiscordCommand.openInviteOrTell(), true)
+            .width(20)
+            .sprite(VexoraClient.identifier("discord"), 15, 15)
+            .withTootip()
+            .build();
+        discord.setPosition(last.getX() + last.getWidth() + 4, last.getY());
+        addRenderableWidget(discord);
+    }
+
+    @Redirect(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/LogoRenderer;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IF)V"))
+    private void vexora$wordmark(LogoRenderer logo, GuiGraphicsExtractor graphics, int screenWidth, float alpha) {
+        if (VexoraBackdrop.replacesMenus()) VexoraBackdrop.wordmark(graphics, screenWidth, alpha);
+        else logo.extractRenderState(graphics, screenWidth, alpha);
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))

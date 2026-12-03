@@ -269,10 +269,11 @@ public abstract class WidgetScreen extends Screen {
     public void extractBackground(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float deltaTicks) {
         if (this.minecraft.level == null) {
             this.extractPanorama(graphics, deltaTicks);
+            if (VexoraBackdrop.replacesMenus()) return; // the panorama is already the artwork
         }
 
         Config config = Config.get();
-        if (config == null || config.guiBackdrop.get()) VexoraBackdrop.render(graphics, this.width, this.height, mouseX, mouseY, animProgress);
+        if (config == null || config.guiBackdrop.get()) VexoraBackdrop.render(graphics, this.width, this.height, animProgress);
     }
 
     public void renderCustom(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {

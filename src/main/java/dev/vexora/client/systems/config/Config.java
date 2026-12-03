@@ -6,6 +6,8 @@
 package dev.vexora.client.systems.config;
 
 import dev.vexora.client.VexoraClient;
+import dev.vexora.client.gui.GuiThemes;
+import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.renderer.Fonts;
 import dev.vexora.client.renderer.text.FontFace;
 import dev.vexora.client.settings.*;
@@ -32,6 +34,21 @@ public class Config extends System<Config> {
     private final SettingGroup sgMisc = settings.createGroup("Misc");
 
     // Visual
+
+    public final Setting<VexoraStyle> style = sgVisual.add(new EnumSetting.Builder<VexoraStyle>()
+        .name("style")
+        .description("Artwork of the menus and colours of the Vexora GUI. Colors you changed yourself stay as they are.")
+        .defaultValue(VexoraStyle.NightTeal)
+        .onChanged(GuiThemes::applyStyle)
+        .build()
+    );
+
+    public final Setting<Boolean> mainMenu = sgVisual.add(new BoolSetting.Builder()
+        .name("vexora-main-menu")
+        .description("Shows Vexora's artwork, name, Discord button, buttons and sliders on the game's menus. Switch off for the vanilla menus.")
+        .defaultValue(true)
+        .build()
+    );
 
     public final Setting<Boolean> customFont = sgVisual.add(new BoolSetting.Builder()
         .name("custom-font")
@@ -66,7 +83,7 @@ public class Config extends System<Config> {
 
     public final Setting<Boolean> guiBackdrop = sgVisual.add(new BoolSetting.Builder()
         .name("gui-backdrop")
-        .description("Animated backdrop behind the Vexora GUI: dark gradient, the slowly breathing mark and a vignette.")
+        .description("Shows the artwork of the style behind the Vexora GUI while in a world.")
         .defaultValue(true)
         .build()
     );

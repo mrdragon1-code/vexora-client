@@ -24,7 +24,8 @@ public class WVexoraWindow extends WWindow implements VexoraWidget {
     @Override
     protected void onRender(GuiRenderer renderer, double mouseX, double mouseY, double delta) {
         if (expanded || animProgress > 0) {
-            renderer.quad(x, y + header.height, width, height - header.height, theme().backgroundColor.get());
+            if (theme().usesStyle()) renderer.patternedPanel(x, y + header.height, width, height - header.height, theme().backgroundColor.get());
+            else renderer.quad(x, y + header.height, width, height - header.height, theme().backgroundColor.get());
         }
     }
 

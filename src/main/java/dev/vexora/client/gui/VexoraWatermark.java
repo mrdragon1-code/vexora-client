@@ -14,6 +14,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
+import static dev.vexora.client.VexoraClient.mc;
+
 /** Faint Vexora mark behind the widgets of menu screens: right side on the game menu, centred everywhere else. */
 public final class VexoraWatermark {
     private static final Identifier LOGO = VexoraClient.identifier("textures/vexora_large.png");
@@ -27,8 +29,8 @@ public final class VexoraWatermark {
         if (config == null || !config.menuWatermark.get()) return;
 
         boolean gameMenu = screen instanceof PauseScreen;
-        // The Vexora GUI draws its own backdrop, which already contains the mark.
-        if (screen instanceof WidgetScreen) return;
+        // The Vexora GUI draws its own backdrop, which already contains the mark, and so does the menu artwork.
+        if (screen instanceof WidgetScreen || mc.level == null && VexoraBackdrop.replacesMenus()) return;
         // Inventories, chests and other in-world interfaces keep their own look.
         if (screen.isInGameUi() && !gameMenu) return;
 

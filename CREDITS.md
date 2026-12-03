@@ -33,6 +33,7 @@ The license texts ship inside the jar, in `assets/vexora-client/licenses/` and n
 ## Images
 
 - Logo: based on Leonardo da Vinci's Vitruvian Man, a public domain work. The source of this digital version is not recorded yet.
+- Style artwork (`textures/themes/`) and the Discord application icons (`tools/discord/`): made for Vexora and drawn by `tools/MakeTextures.java`, from code, the Vexora logo and the Rajdhani font.
 - Discord icon: the Discord logo is a trademark of Discord Inc. and is used only for the link to the Discord server.
 - `textures/chams.jpg` and `textures/steve.png` come from Meteor Client. Upstream does not state the origin of the first; the second shows Mojang's Steve skin.
 - Other icons, textures, shaders and translations come from Meteor Client (GPL-3.0).
