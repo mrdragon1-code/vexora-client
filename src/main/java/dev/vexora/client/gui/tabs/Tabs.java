@@ -24,6 +24,7 @@ public class Tabs {
     public static void init() {
         add(new ModulesTab());
         add(new SeedXrayTab());
+        add(new BaseFinderTab());
         add(new ConfigTab());
         add(new GuiTab());
         add(new HudTab());

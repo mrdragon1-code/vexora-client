@@ -36,6 +36,7 @@ import dev.vexora.client.systems.modules.render.*;
 import dev.vexora.client.systems.modules.render.blockesp.BlockESP;
 import dev.vexora.client.systems.modules.render.marker.Marker;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
+import dev.vexora.client.systems.modules.world.basefinder.BaseFinder;
 import dev.vexora.client.systems.modules.world.*;
 import dev.vexora.client.systems.modules.world.Timer;
 import dev.vexora.client.utils.Utils;
@@ -568,6 +569,7 @@ public class Modules extends System<Modules> {
         add(new Nuker());
         add(new PacketMine());
         add(new StashFinder());
+        add(new BaseFinder());
         add(new SpawnProofer());
         add(new Timer());
         add(new VeinMiner());

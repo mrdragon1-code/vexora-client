@@ -67,7 +67,8 @@ import static dev.vexora.client.VexoraClient.mc;
 /**
  * Automatic in-game check, only active with {@code -Dvexora.selftest=true}. It joins nothing by itself: start the game with
  * a singleplayer world (quick play). It then tests the seed auto-detection, compares the ore prediction with the real
- * blocks of the world, and takes screenshots to check that the HUD, the menu watermark and the block X-ray really draw something. Results go
+ * blocks of the world, takes screenshots to check that the HUD, the menu watermark and the block X-ray really draw something, and
+ * tries Base Finder on bases it builds and removes again. Results go
  * to the log lines starting with {@code [VEXORA-TEST]} and to {@code vexora-client/selftest.txt}. At the end it shows every
  * style in the Vexora GUI, leaves the world and photographs the title screen at several GUI scales and window shapes, then
  * the options. Whatever it changed is put back, also when the world is left in the middle of the test; only the weather and
@@ -76,7 +77,7 @@ import static dev.vexora.client.VexoraClient.mc;
 public final class VexoraSelfTest {
     private enum Phase {
         WAIT_WORLD, AUTO_DETECT, SIMULATE, GROUND_TRUTH, WIDE_RADIUS,
-        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, XRAY, WORLD_CHECKS, STYLE_GUI, TITLE, OPTIONS, FINISH
+        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, XRAY, BASE_FINDER, WORLD_CHECKS, STYLE_GUI, TITLE, OPTIONS, FINISH
     }
 
     /** One look at the title screen; a width of 0 keeps the window as it is. */
@@ -127,6 +128,7 @@ public final class VexoraSelfTest {
     private Boolean originalHudActive;
     private Boolean originalBlockXray;
     private int[] xrayOff;
+    private BaseFinderCheck baseFinderCheck;
 
     private static String readFlag(File flag) {
         try {
@@ -146,7 +148,7 @@ public final class VexoraSelfTest {
         VexoraClient.LOG.info("[VEXORA-TEST] self test installed");
     }
 
-    private void log(String line) {
+    void log(String line) {
         report.add(line);
         VexoraClient.LOG.info("[VEXORA-TEST] {}", line);
     }
@@ -170,7 +172,7 @@ public final class VexoraSelfTest {
     }
 
     private boolean playerIsAway() {
-        return phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK || phase == Phase.XRAY;
+        return phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK || phase == Phase.XRAY || phase == Phase.BASE_FINDER;
     }
 
     private boolean outsideWorld() {
@@ -419,6 +421,16 @@ public final class VexoraSelfTest {
                 next(Phase.XRAY);
             }
             case XRAY -> checkXray();
+            case BASE_FINDER -> {
+                if (baseFinderCheck == null) {
+                    runServerCommand("gamemode spectator @a");
+                    baseFinderCheck = new BaseFinderCheck(this);
+                }
+                if (!baseFinderCheck.tick()) return;
+                restoreBaseFinder();
+                restorePlayer();
+                next(Phase.WORLD_CHECKS);
+            }
             case WORLD_CHECKS -> {
                 checkSeedPerWorld(module);
                 checkWorldDataCopy();
@@ -687,12 +699,20 @@ public final class VexoraSelfTest {
         if (!originalBlockXray) xray.disable();
         Hud.get().active = true;
         restorePlayer();
-        next(Phase.WORLD_CHECKS);
+        next(Phase.BASE_FINDER);
+    }
+
+    private void restoreBaseFinder() {
+        if (baseFinderCheck == null) return;
+
+        baseFinderCheck.restore();
+        baseFinderCheck = null;
     }
 
     /** Puts back whatever the test has changed so far. */
     private void restore(SeedXray module) {
         SeedXray.setLocalAutoDetectTest(false);
+        restoreBaseFinder();
         restoreRadius(module);
         if (originalPauseOnLostFocus != null) mc.options.pauseOnLostFocus = originalPauseOnLostFocus;
         if (originalMenuWatermark != null) Config.get().menuWatermark.set(originalMenuWatermark);
@@ -888,7 +908,7 @@ public final class VexoraSelfTest {
     private float originalYaw;
     private float originalPitch;
 
-    private void runServerCommand(String command) {
+    void runServerCommand(String command) {
         var server = mc.getSingleplayerServer();
         if (server == null) return;
         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command));
@@ -908,7 +928,7 @@ public final class VexoraSelfTest {
         shotRequested = false;
     }
 
-    private void shoot(String name) {
+    void shoot(String name) {
         if (shotRequested) return;
         shotRequested = true;
         Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> {
@@ -926,11 +946,11 @@ public final class VexoraSelfTest {
         });
     }
 
-    private boolean shotReady() {
+    boolean shotReady() {
         return lastShot != null;
     }
 
-    private int[] take() {
+    int[] take() {
         int[] shot = lastShot;
         lastShot = null;
         shotRequested = false;
