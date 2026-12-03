@@ -74,4 +74,6 @@ Many servers forbid X-ray and modified clients. Check the rules of the server yo
 
 ## License
 
-GPL-3.0, see `LICENSE`. Vexora Client is based on Meteor Client by MineGame159, squidoodly, seasnail and the Meteor Development team. Source headers keep the original copyright notices.
+GPL-3.0, see `LICENSE`. Vexora Client is a modified version of Meteor Client by MineGame159, squidoodly, seasnail and the Meteor Development team, changed from December 2026 onwards. Source headers keep the original copyright notices. Bundled libraries, fonts and images are listed in [CREDITS.md](CREDITS.md).
+
+Vexora Client is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.

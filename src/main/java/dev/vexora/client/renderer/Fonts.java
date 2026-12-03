@@ -24,7 +24,7 @@ import java.util.List;
 import static dev.vexora.client.VexoraClient.mc;
 
 public class Fonts {
-    public static final String[] BUILTIN_FONTS = {"JetBrains Mono", "Comfortaa", "Pixelation", "Rajdhani Medium"};
+    public static final String[] BUILTIN_FONTS = {"JetBrains Mono", "Comfortaa", "Rajdhani Medium"};
 
     public static String DEFAULT_FONT_FAMILY;
     public static FontFace DEFAULT_FONT;
@@ -52,7 +52,7 @@ public class Fonts {
         VexoraClient.LOG.info("Found {} font families.", FONT_FAMILIES.size());
 
         // Vexora's own face is Rajdhani; Comfortaa is the fallback if it cannot be read.
-        FontInfo defaultInfo = FontUtils.getBuiltinFontInfo(BUILTIN_FONTS[3]);
+        FontInfo defaultInfo = FontUtils.getBuiltinFontInfo(BUILTIN_FONTS[2]);
         if (defaultInfo == null) defaultInfo = FontUtils.getBuiltinFontInfo(BUILTIN_FONTS[1]);
 
         DEFAULT_FONT_FAMILY = defaultInfo.family();

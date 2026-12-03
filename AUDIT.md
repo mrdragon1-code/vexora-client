@@ -2,7 +2,9 @@
 
 Data: 3 dicembre 2026. Analisi senza modifiche al codice (le correzioni di Seed XRay fatte prima dell'audit sono in un commit separato). Percorsi relativi a `src/main/java/dev/vexora/client/` salvo diverso avviso.
 
-**Nome:** la richiesta parla di "Voxera Client", il repository, le release, il logo e il server Discord usano **"Vexora"**. Nel repository la parola "Voxera" non compare. Da decidere prima della Fase 1.
+**Nome:** confermato **Vexora** (la richiesta diceva "Voxera").
+
+**Aggiornamento dopo l'audit (3 dicembre 2026):** le funzioni restano tutte. Corretti i difetti della sezione 3.6, tolto `Pixelation.ttf`, aggiunti i testi di licenza mancanti, `CREDITS.md` e le frasi mancanti nel README. Le sezioni sotto descrivono il codice com'era al momento dell'audit.
 
 ## 1. Versioni
 
@@ -78,7 +80,7 @@ AnchorAura, AntiAnchor, AntiAnvil, AntiBed, ArrowDodge, AttributeSwap, AutoAnvil
 | Editor HUD con trascinamento | c'è (selezione multipla, aggancio, frecce) |
 | Main menu personalizzato | **manca**: solo crediti, splash, titolo finestra, filigrana |
 
-### 3.6 Difetti trovati (non corretti)
+### 3.6 Difetti trovati (corretti dopo l'audit)
 
 | Dove | Difetto | Verifica |
 |---|---|---|
@@ -164,8 +166,8 @@ Manca `CREDITS.md`. Il README nomina solo Meteor. Manca la frase che il progetto
 | 3 Interfaccia | `DESIGN.md` con 3 direzioni, main menu nuovo, estendere ricerca, preferiti, profili, editor HUD | assenti prove automatiche a GUI scale 1–4 e 21:9; asset solo originali o compatibili | screenshot per scala e formato |
 | 4 Rilascio | spark prima/dopo (perdita < 5%), changelog, README, checksum | build non riproducibile: Loom e Baritone sono `SNAPSHOT`, i jar non hanno ordine e date fissi, la CI non pubblica checksum | due build identiche, checksum nella release |
 
-## 7. Decisioni che servono
+## 7. Decisioni
 
-1. **Nome:** Vexora o Voxera?
-2. **Ambito:** per Seed XRay, `server-spoof` all'avvio, blocklist di Mojang e opzioni anti-anticheat: tenere, spegnere o togliere? Così come sono, il vincolo "nessun bypass" non è rispettato e non va dichiarato nel README.
-3. **Pixelation:** toglierlo (consigliato).
+1. **Nome:** Vexora.
+2. **Ambito:** le funzioni restano tutte (Seed XRay, `server-spoof` all'avvio, blocklist di Mojang, opzioni anti-anticheat). Il vincolo "nessun bypass" quindi non è rispettato e non va dichiarato nel README.
+3. **Pixelation:** tolto dal codice. Resta nella storia git e nei jar delle release 1.0.0 e 1.0.1.
