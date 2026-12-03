@@ -69,7 +69,7 @@ Commands:
 
 ### Accuracy and limits
 
-In one singleplayer test world the prediction found 97.8% of the real ores in the Overworld (99.0% of the predicted ones existed) and 98.8% in the Nether (99.6%). Other worlds and servers can differ.
+In one singleplayer test world the prediction found 98.1% of the real ores in the Overworld (99.0% of the predicted ones existed) and 99.1% in the Nether (99.9%). Other worlds and servers can differ.
 
 - Feature order, decoration seeding, placement modifiers, math and vein rules come from the game's own classes; only the world access is replaced (`OreSimulator`).
 - It uses the terrain the client already has and the vanilla worldgen registries. A server that changes worldgen with a datapack is not reproduced.
