@@ -16,7 +16,7 @@ Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, 
 
 ## Styles
 
-Vexora comes with three looks and its own artwork: **Ink Gold**, **Night Teal** (default) and **Slate Red**. A style paints the game's menus (artwork, buttons and sliders), the backdrop and windows of the Vexora GUI and the GUI colors. Pick it with the **Theme** button at the bottom of Minecraft's **Options** screen or with the `style` setting in the Config tab. Colors you changed yourself are kept, and the *Vexora Mono* theme stays black and white. The **Vexora GUI** button next to it opens the GUI, with or without a world. On the title screen the Discord icon beside the small buttons opens the Vexora server. Switch off `vexora-main-menu` to get the vanilla menus back.
+Vexora comes with three looks and its own artwork: **Ink Gold**, **Night Teal** (default) and **Slate Red**. A style paints the game's menus (artwork, buttons, sliders, checkboxes and tabs), the backdrop and windows of the Vexora GUI and the GUI colors. Pick it with the **Theme** button at the bottom of Minecraft's **Options** screen or with the `style` setting in the Config tab. Colors you changed yourself are kept, and the *Vexora Mono* theme stays black and white. The **Vexora GUI** button next to it opens the GUI, with or without a world. On the title screen the Discord icon beside the small buttons opens the Vexora server. Switch off `vexora-main-menu` to get the vanilla menus back.
 
 ## Discord presence
 

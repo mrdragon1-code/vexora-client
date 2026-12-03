@@ -18,6 +18,7 @@ import dev.vexora.client.gui.tabs.Tabs;
 import dev.vexora.client.gui.tabs.builtin.SeedXrayTab;
 import dev.vexora.client.gui.themes.vexora.VexoraGuiTheme;
 import dev.vexora.client.systems.config.Config;
+import dev.vexora.client.systems.hud.Hud;
 import dev.vexora.client.systems.modules.Modules;
 import dev.vexora.client.systems.modules.misc.DiscordPresence;
 import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
@@ -28,12 +29,17 @@ import dev.vexora.client.utils.player.PlayerUtils;
 import dev.vexora.client.utils.world.Dimension;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.LockIconButton;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -114,6 +120,7 @@ public final class VexoraSelfTest {
     private Boolean originalPauseOnLostFocus;
     private Boolean originalMenuWatermark;
     private Boolean originalXrayActive;
+    private Boolean originalHudActive;
 
     private static String readFlag(File flag) {
         try {
@@ -189,6 +196,8 @@ public final class VexoraSelfTest {
                 originalPauseOnLostFocus = mc.options.pauseOnLostFocus;
                 originalMenuWatermark = Config.get().menuWatermark.get();
                 originalXrayActive = module.isActive();
+                originalHudActive = Hud.get().active;
+                Hud.get().active = true;
                 mc.options.pauseOnLostFocus = false;
                 log("world ready: singleplayer=" + mc.isLocalServer() + ", dimension=" + mc.level.dimension().identifier());
                 if (module.isActive()) module.disable();
@@ -547,7 +556,62 @@ public final class VexoraSelfTest {
         if (phaseTicks == 280) shoot("options-vanilla");
         if (phaseTicks == 300) {
             take();
+            Config.get().style.set(VexoraStyle.InkGold);
+            Config.get().mainMenu.set(true);
+            mc.gui.setScreen(new WidgetGallery());
+        }
+        if (phaseTicks == 330) shoot("widgets");
+        if (phaseTicks == 350) {
+            take();
+            CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(new TitleScreen()));
+        }
+        if (phaseTicks == 450) shoot("create-world");
+        if (phaseTicks == 470) {
+            take();
+            log("tabs photographed on " + screenName());
             next(Phase.FINISH);
+        }
+    }
+
+    /** One of each widget the style redraws, enabled and not, so that one screenshot shows them all. */
+    private static final class WidgetGallery extends Screen {
+        private WidgetGallery() {
+            super(Component.literal("Vexora widgets"));
+        }
+
+        @Override
+        protected void init() {
+            int left = width / 2 - 155;
+            int right = width / 2 + 5;
+            addRenderableWidget(Button.builder(Component.literal("Enabled button"), _ -> {}).bounds(left, 40, 150, 20).build());
+            Button disabled = Button.builder(Component.literal("Disabled button"), _ -> {}).bounds(right, 40, 150, 20).build();
+            disabled.active = false;
+            addRenderableWidget(disabled);
+
+            addRenderableWidget(slider(left, 70, "Label across the handle"));
+            AbstractSliderButton off = slider(right, 70, "Disabled slider");
+            off.active = false;
+            addRenderableWidget(off);
+
+            addRenderableWidget(Checkbox.builder(Component.literal("Ticked"), font).pos(left, 100).selected(true).build());
+            addRenderableWidget(Checkbox.builder(Component.literal("Not ticked"), font).pos(right, 100).build());
+
+            LockIconButton locked = new LockIconButton(left, 130, _ -> {});
+            locked.setLocked(true);
+            addRenderableWidget(locked);
+            addRenderableWidget(new LockIconButton(left + 30, 130, _ -> {}));
+        }
+
+        private static AbstractSliderButton slider(int x, int y, String label) {
+            return new AbstractSliderButton(x, y, 150, 20, Component.literal(label), 0.5) {
+                @Override
+                protected void updateMessage() {
+                }
+
+                @Override
+                protected void applyValue() {
+                }
+            };
         }
     }
 
@@ -577,6 +641,7 @@ public final class VexoraSelfTest {
         if (originalPauseOnLostFocus != null) mc.options.pauseOnLostFocus = originalPauseOnLostFocus;
         if (originalMenuWatermark != null) Config.get().menuWatermark.set(originalMenuWatermark);
         if (originalXrayActive != null && module.isActive() != originalXrayActive) module.toggle();
+        if (originalHudActive != null) Hud.get().active = originalHudActive;
 
         if (originalStyle != null) {
             Config.get().style.set(originalStyle);
@@ -710,7 +775,29 @@ public final class VexoraSelfTest {
         module.enable();
         log("seed per world: own='" + own + "', after another world='" + module.seedText() + "' -> " + (own.equals(module.seedText()) ? "RESTORED" : "WRONG"));
         checkOldConfig(module);
+        checkOldSharedSeed(module);
         if (!wasActive) module.disable();
+    }
+
+    /** The seed builds up to 1.0.1 shared between all singleplayer worlds goes only to the world it belongs to. */
+    private void checkOldSharedSeed(SeedXray module) {
+        if (mc.getSingleplayerServer() == null) return;
+
+        CompoundTag saved = module.toTag();
+        module.disable();
+        String real = Long.toString(mc.getSingleplayerServer().overworld().getSeed());
+        for (String shared : new String[]{real, "12345"}) {
+            CompoundTag old = module.toTag();
+            CompoundTag seeds = new CompoundTag();
+            seeds.putString("minecraft", shared);
+            old.put("serverSeeds", seeds);
+            old.putString("seedWorld", "minecraft");
+            module.fromTag(old);
+            String expected = shared.equals(real) ? real : "";
+            log("seed shared by older builds, " + (shared.equals(real) ? "of this world" : "of another") + ": here='" + module.seedText() + "' -> " + (module.seedText().equals(expected) ? "RIGHT" : "WRONG"));
+        }
+        module.fromTag(saved);
+        module.enable();
     }
 
     /** A config without the world of the seed, whose seed is saved for another world, must not hand it to this one. */

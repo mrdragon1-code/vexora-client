@@ -392,9 +392,23 @@ public class SeedXray extends Module {
         if (seedWorld.isEmpty() && !seed.get().isBlank()) {
             if (!key.isEmpty()) serverSeeds.put(key, seed.get().trim());
         } else {
-            setSeedWithoutRemembering(serverSeeds.getOrDefault(key, ""));
+            setSeedWithoutRemembering(serverSeeds.containsKey(key) ? serverSeeds.get(key) : takeOldSharedSeed(key));
         }
         seedWorld = key;
+    }
+
+    /**
+     * Builds up to 1.0.1 kept one seed for all singleplayer worlds, under "minecraft". It moves to the world whose seed hash
+     * it matches.
+     */
+    private String takeOldSharedSeed(String key) {
+        String stored = serverSeeds.getOrDefault("minecraft", "");
+        OptionalLong parsed = SeedTools.parseSeed(stored);
+        if (!mc.isLocalServer() || parsed.isEmpty() || !SeedFinder.matches(parsed.getAsLong(), serverSeedHash(mc.level))) return "";
+
+        serverSeeds.remove("minecraft");
+        serverSeeds.put(key, stored);
+        return stored;
     }
 
     /** A seed already saved for a world came from there, not from whichever world is joined first. */

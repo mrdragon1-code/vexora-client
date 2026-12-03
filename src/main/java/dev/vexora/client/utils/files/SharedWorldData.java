@@ -4,6 +4,7 @@ import dev.vexora.client.VexoraClient;
 import dev.vexora.client.utils.Utils;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,7 +45,7 @@ public final class SharedWorldData {
 
             Files.createDirectories(clientFolder);
             Files.createFile(marker);
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             VexoraClient.LOG.error("Could not copy the shared waypoints and stashes to each world, trying again at the next start", e);
         }
     }
