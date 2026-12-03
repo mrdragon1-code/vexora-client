@@ -102,12 +102,12 @@ final class BaseFinderCheck {
             }
             case 3 -> {
                 if (ticks < 60 || finder.banner() == null && ticks < 300) return false;
-                report("built");
-                Area banner = finder.banner();
-                test.log("base finder: banner=" + (banner == null ? "NONE" : "shown for " + BaseFinder.coordinates(banner.point())));
                 test.shoot("base-finder-banner");
                 if (!test.shotReady()) return false;
                 test.take();
+                report("built");
+                Area banner = finder.banner();
+                test.log("base finder: banner=" + (banner == null ? "NONE" : "shown for " + BaseFinder.coordinates(banner.point())));
                 finder.requirement.set(BaseFinder.Requirement.AllThree);
                 advance();
             }
