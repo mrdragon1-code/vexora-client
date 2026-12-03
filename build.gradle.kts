@@ -253,8 +253,27 @@ tasks {
     }
 
     named<Test>("test") {
-        // The only test source is the OreSimHarness main(), run through the verifyOreSim task.
+        // The test sources are main() harnesses, run through the verification tasks below.
         failOnNoDiscoveredTests = false
+    }
+
+    register<JavaExec>("verifyMixins") {
+        group = "verification"
+        description = "Applies every mixin without starting the game."
+        dependsOn("testClasses")
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass = "dev.vexora.client.MixinAuditHarness"
+        javaLauncher = project.extensions.getByType<JavaToolchainService>().launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(libs.versions.jdk.get().toInt()))
+        }
+        val output = sourceSets.main.get().output
+        args(output.classesDirs.asPath)
+        // Lets Fabric Loader see the compiled classes and resources as one mod
+        systemProperty("fabric.development", "true")
+        systemProperty("fabric.classPathGroups", (output.classesDirs.files + output.resourcesDir!!).joinToString(File.pathSeparator))
+        val gameDir = layout.buildDirectory.dir("mixin-audit")
+        workingDir(gameDir)
+        doFirst { gameDir.get().asFile.mkdirs() }
     }
 
     register<JavaExec>("verifyOreSim") {

@@ -104,6 +104,7 @@ Requires JDK 25.
 ```
 ./gradlew build            # jar in build/libs/
 ./gradlew verifyOreSim     # headless check of the simulator on a synthetic world
+./gradlew verifyMixins     # applies every mixin without starting the game
 ```
 
 For an in-game check, create the file `vexora-client/run-selftest` in the game folder (write `exit` in it to close the game when done) and start a singleplayer world. The result is written to `vexora-client/selftest.txt`.

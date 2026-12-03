@@ -34,6 +34,9 @@ jobs:
       - name: Verify ore simulator (synthetic world)
         run: ./gradlew verifyOreSim
 
+      - name: Verify mixins
+        run: ./gradlew verifyMixins
+
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
