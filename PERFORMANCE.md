@@ -8,15 +8,18 @@ A run during which a screen opens, or the window is minimised or loses exclusive
 
 Results are written to `vexora-client/bench` as text and CSV. Each scenario is run three times, 45 seconds each, and the median is reported. *1% low* is the frame rate of the slowest 1% of the frames taken together.
 
-## With Lithium, BadOptimizations, ImmediatelyFast and More Culling, 3 December 2026 (partial)
+## With Lithium, BadOptimizations, ImmediatelyFast and More Culling, 3 December 2026
 
-Same PC and settings as the baseline below, with the four mods added. Discord was open in the background; during these runs it used about 2% of the video decoder.
+Same PC and settings as the baseline below, with the four mods added. Discord was open in the background. No run had to be started again.
 
 | Render distance | Modules | Average FPS | 1% low | 0.1% low | 99th percentile frame |
 |---|---|---|---|---|---|
-| 12 | off | 269 (+6%) | 187 (+17%) | 141 (+22%) | 5.0 ms |
+| 12 | off | 279 (+10%) | 207 (+29%) | 147 (+27%) | 4.5 ms |
+| 12 | heavy | 213 (+16%) | 141 (+28%) | 102 (+21%) | 6.0 ms |
+| 32 | off | 131 (+10%) | 102 (+29%) | 75 (+21%) | 9.0 ms |
+| 32 | heavy | 114 (+13%) | 82 (+17%) | 75 (+21%) | 11.2 ms |
 
-The other three scenarios are left out: from the middle of the second one the game was held at 10 FPS, which Minecraft does when its window is minimised or loses exclusive fullscreen. Heavy modules and 32 chunks are therefore not measured with the new mods. This is one session on one PC.
+The averages of the three runs differ by less than 1%; one run at 32 chunks with modules off had a 0.1% low of 45. The percentages compare two separate sessions on one PC, and the code of Vexora changed between them too, so not all of the difference is owed to the four mods.
 
 ## Baseline, 3 December 2026
 
