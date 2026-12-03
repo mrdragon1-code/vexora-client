@@ -21,6 +21,7 @@ import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.hud.Hud;
 import dev.vexora.client.systems.modules.Modules;
 import dev.vexora.client.systems.modules.misc.DiscordPresence;
+import dev.vexora.client.systems.modules.render.Xray;
 import dev.vexora.client.systems.modules.render.seedxray.OreCategory;
 import dev.vexora.client.systems.modules.render.seedxray.OreFilter;
 import dev.vexora.client.systems.modules.render.seedxray.SeedXray;
@@ -66,7 +67,7 @@ import static dev.vexora.client.VexoraClient.mc;
 /**
  * Automatic in-game check, only active with {@code -Dvexora.selftest=true}. It joins nothing by itself: start the game with
  * a singleplayer world (quick play). It then tests the seed auto-detection, compares the ore prediction with the real
- * blocks of the world, and takes screenshots to check that the HUD and the menu watermark really draw something. Results go
+ * blocks of the world, and takes screenshots to check that the HUD, the menu watermark and the block X-ray really draw something. Results go
  * to the log lines starting with {@code [VEXORA-TEST]} and to {@code vexora-client/selftest.txt}. At the end it shows every
  * style in the Vexora GUI, leaves the world and photographs the title screen at several GUI scales and window shapes, then
  * the options. Whatever it changed is put back, also when the world is left in the middle of the test.
@@ -74,7 +75,7 @@ import static dev.vexora.client.VexoraClient.mc;
 public final class VexoraSelfTest {
     private enum Phase {
         WAIT_WORLD, AUTO_DETECT, SIMULATE, GROUND_TRUTH, WIDE_RADIUS,
-        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, WORLD_CHECKS, STYLE_GUI, TITLE, OPTIONS, FINISH
+        SHOT_HUD_ON, SHOT_HUD_OFF, SHOT_PAUSE_OFF, SHOT_PAUSE_ON, SHOT_OPTIONS_OFF, SHOT_OPTIONS_ON, SHOT_TAB, SHOT_GUI, NETHER_GO, NETHER_SIM, NETHER_BACK, XRAY, WORLD_CHECKS, STYLE_GUI, TITLE, OPTIONS, FINISH
     }
 
     /** One look at the title screen; a width of 0 keeps the window as it is. */
@@ -123,6 +124,8 @@ public final class VexoraSelfTest {
     private Boolean originalMenuWatermark;
     private Boolean originalXrayActive;
     private Boolean originalHudActive;
+    private Boolean originalBlockXray;
+    private int[] xrayOff;
 
     private static String readFlag(File flag) {
         try {
@@ -158,11 +161,15 @@ public final class VexoraSelfTest {
         if (phase == null || outsideWorld()) return;
 
         log("stopped: the world was left during " + phase);
-        if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) restorePlayer();
+        if (playerIsAway()) restorePlayer();
         // Now: after a crash there is no next tick, and the systems are about to save
         restore(Modules.get().get(SeedXray.class));
         exitWhenDone = false;
         next(Phase.FINISH);
+    }
+
+    private boolean playerIsAway() {
+        return phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK || phase == Phase.XRAY;
     }
 
     private boolean outsideWorld() {
@@ -180,7 +187,7 @@ public final class VexoraSelfTest {
             // A mistake of the test must not take the game down with it
             VexoraClient.LOG.error("[VEXORA-TEST] failed during {}", phase, e);
             log("failed during " + phase + ": " + e);
-            if (phase == Phase.NETHER_SIM || phase == Phase.NETHER_BACK) restorePlayer();
+            if (playerIsAway()) restorePlayer();
             if (phase == Phase.FINISH) phase = null;
             else next(Phase.FINISH);
         }
@@ -406,8 +413,9 @@ public final class VexoraSelfTest {
             case NETHER_BACK -> {
                 module.disable();
                 restorePlayer();
-                next(Phase.WORLD_CHECKS);
+                next(Phase.XRAY);
             }
+            case XRAY -> checkXray();
             case WORLD_CHECKS -> {
                 checkSeedPerWorld(module);
                 checkWorldDataCopy();
@@ -634,7 +642,47 @@ public final class VexoraSelfTest {
         boolean back = server != null
             && BenchSnapshot.runAndWait(server, "execute in minecraft:overworld run tp @a " + originalX + " " + originalY + " " + originalZ)
             && BenchSnapshot.runAndWait(server, "gamemode " + originalMode + " @a");
-        log("nether: player back in " + originalMode + " in the overworld: " + back + (back ? "" : " (put it back by hand)"));
+        log("player back in " + originalMode + " in the overworld: " + back + (back ? "" : " (put it back by hand)"));
+    }
+
+    /** The block X-ray seen from straight above the same spot: with it on, the ground has to give way to what is under it. */
+    private void checkXray() {
+        Xray xray = Modules.get().get(Xray.class);
+
+        if (phaseTicks == 1) {
+            if (mc.getSingleplayerServer() == null) {
+                next(Phase.WORLD_CHECKS);
+                return;
+            }
+            originalMode = mc.gameMode.getPlayerMode().getName();
+            originalX = mc.player.getX();
+            originalY = mc.player.getY();
+            originalZ = mc.player.getZ();
+            originalBlockXray = xray.isActive();
+            xray.disable();
+            Hud.get().active = false;
+            runServerCommand("gamemode spectator @a");
+            runServerCommand("execute in minecraft:overworld run tp @a 0.5 110 0.5 0 90");
+            runServerCommand("weather clear 999999");
+            runServerCommand("time set noon");
+            xrayOff = null;
+        }
+
+        if (phaseTicks >= 200) shoot(xrayOff == null ? "xray-off" : "xray-on");
+        if (!shotReady()) return;
+
+        if (xrayOff == null) {
+            xrayOff = take();
+            xray.enable();
+            phaseTicks = 1; // the same wait again, for the chunks to be built anew
+            return;
+        }
+
+        log("xray: pixels that change when it is switched on, seen from above: " + diff(take(), xrayOff, 0.0, 0.0, 1.0, 1.0));
+        if (!originalBlockXray) xray.disable();
+        Hud.get().active = true;
+        restorePlayer();
+        next(Phase.WORLD_CHECKS);
     }
 
     /** Puts back whatever the test has changed so far. */
@@ -645,6 +693,8 @@ public final class VexoraSelfTest {
         if (originalMenuWatermark != null) Config.get().menuWatermark.set(originalMenuWatermark);
         if (originalXrayActive != null && module.isActive() != originalXrayActive) module.toggle();
         if (originalHudActive != null) Hud.get().active = originalHudActive;
+        Xray xray = Modules.get().get(Xray.class);
+        if (originalBlockXray != null && xray.isActive() != originalBlockXray) xray.toggle();
 
         if (originalStyle != null) {
             Config.get().style.set(originalStyle);
