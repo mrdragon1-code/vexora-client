@@ -77,6 +77,9 @@ dependencies {
     val fapiVersion = libs.versions.fabric.api.get()
     modInclude(fabricApi.module("fabric-api-base", fapiVersion))
     modInclude(fabricApi.module("fabric-resource-loader-v1", fapiVersion))
+    // Needed by the bundled spark: without them Fabric Loader leaves it out, without a word
+    modInclude(fabricApi.module("fabric-command-api-v2", fapiVersion))
+    modInclude(fabricApi.module("fabric-lifecycle-events-v1", fapiVersion))
 
     // Compat fixes
     compileOnly(fabricApi.module("fabric-renderer-indigo", fapiVersion))
