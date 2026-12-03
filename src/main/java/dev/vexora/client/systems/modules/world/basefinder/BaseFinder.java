@@ -34,6 +34,7 @@ import dev.vexora.client.utils.render.VexoraToast;
 import dev.vexora.client.utils.render.color.Color;
 import dev.vexora.client.utils.render.color.SettingColor;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -94,6 +95,8 @@ public class BaseFinder extends Module {
     private static final int SETTLE_TICKS = 60;
     /** Blocks of natural ground over a spot that make it underground: a roof has fewer. */
     private static final int COVER_BLOCKS = 3;
+    /** Spots this close are about the same place. */
+    private static final int SAME_PLACE_RANGE = 16;
     private static final int WRITE_TIMEOUT_SECONDS = 10;
 
     /** One thread for grouping and for writing, which also keeps the writes in order. */
@@ -369,6 +372,7 @@ public class BaseFinder extends Module {
         // A grouping under way is about what has just been thrown away
         grouping = null;
         bases = new ArrayList<>();
+        listed = 0;
         version++;
         contentChanged();
         reevaluate = true;
@@ -678,12 +682,29 @@ public class BaseFinder extends Module {
     /** What the world says about the spot, or what it said last time when its chunk is gone. */
     private Place placeOf(BlockPos spot) {
         long key = spot.asLong();
-        if (!isLoaded(spot.getX(), spot.getZ())) return store.places.getOrDefault(key, Place.UNKNOWN);
+        if (!isLoaded(spot.getX(), spot.getZ())) return rememberedPlace(spot);
 
         Holder<Biome> biome = mc.level.getBiome(spot);
         Place place = new Place(terrainOf(spot), biome.is(BiomeTags.HAS_IGLOO), biome.is(Biomes.DEEP_DARK));
         if (!place.equals(store.places.put(key, place))) unsaved = true;
         return place;
+    }
+
+    /** What was last seen at the spot or close to it: the spot moves a little when other kinds are counted. */
+    private Place rememberedPlace(BlockPos spot) {
+        Place nearest = store.places.get(spot.asLong());
+        if (nearest != null) return nearest;
+
+        nearest = Place.UNKNOWN;
+        double closest = SAME_PLACE_RANGE * SAME_PLACE_RANGE;
+        for (Long2ObjectMap.Entry<Place> entry : store.places.long2ObjectEntrySet()) {
+            double distance = BlockPos.of(entry.getLongKey()).distSqr(spot);
+            if (distance <= closest) {
+                closest = distance;
+                nearest = entry.getValue();
+            }
+        }
+        return nearest;
     }
 
     private Terrain terrainOf(BlockPos spot) {
