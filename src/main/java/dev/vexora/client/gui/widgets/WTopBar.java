@@ -5,6 +5,7 @@
 
 package dev.vexora.client.gui.widgets;
 
+import dev.vexora.client.commands.commands.DiscordCommand;
 import dev.vexora.client.gui.renderer.GuiRenderer;
 import dev.vexora.client.gui.tabs.Tab;
 import dev.vexora.client.gui.tabs.TabScreen;
@@ -33,6 +34,8 @@ public abstract class WTopBar extends WHorizontalList {
         for (Tab tab : Tabs.get()) {
             add(new WTopBarButton(tab));
         }
+
+        add(new WDiscordButton()).widget().tooltip = "Join the Vexora Discord server.";
     }
 
     /** The Vexora mark at the start of the bar, square and as tall as the tab buttons. */
@@ -49,6 +52,29 @@ public abstract class WTopBar extends WHorizontalList {
             double inset = pad() * 0.5;
             renderer.quad(x, y, width, height, getButtonColor(false, false));
             renderer.quad(x + inset, y + inset, width - inset * 2, height - inset * 2, GuiRenderer.VEXORA, getNameColor());
+        }
+    }
+
+    /** The Discord mark at the end of the bar: opens the server invite in the browser. */
+    protected class WDiscordButton extends WPressable {
+        @Override
+        protected void onCalculateSize() {
+            double size = pad() + theme.textHeight() + pad();
+            width = size;
+            height = size;
+        }
+
+        @Override
+        protected void onPressed(int button) {
+            String problem = DiscordCommand.openInvite();
+            if (problem != null) tooltip = problem;
+        }
+
+        @Override
+        protected void onRender(GuiRenderer renderer, double mouseX, double mouseY, double delta) {
+            double inset = pad() * 0.5;
+            renderer.quad(x, y, width, height, getButtonColor(pressed, mouseOver));
+            renderer.quad(x + inset, y + inset, width - inset * 2, height - inset * 2, GuiRenderer.DISCORD, getNameColor());
         }
     }
 

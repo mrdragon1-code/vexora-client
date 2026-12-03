@@ -4,13 +4,15 @@ A Fabric client for Minecraft **26.3**, based on [Meteor Client](https://github.
 
 Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, and running both together is not supported. It keeps the upstream module set and adds **Seed XRay**, privacy changes and its own branding.
 
-**[Download the latest release](https://github.com/mrdragon1-code/vexora-client/releases/latest)** · **[Discord](https://discord.gg/VZaTYw5uN6)**
+**[Download the latest release](https://github.com/mrdragon1-code/vexora-client/releases/latest)**
+
+[![Join the Discord server](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/VZaTYw5uN6)
 
 ## Install
 
 1. Create a Fabric profile for Minecraft 26.3 (Fabric Loader 0.19.5 or newer, Java 25).
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 and the Vexora jar from the release into the `mods` folder.
-3. In game, press **Right Shift** to open the GUI and go to the **Seed XRay** tab.
+3. In game, press **Right Shift** to open the GUI and go to the **Seed XRay** tab. The Discord icon at the end of the top bar opens the server.
 
 ## Seed XRay
 

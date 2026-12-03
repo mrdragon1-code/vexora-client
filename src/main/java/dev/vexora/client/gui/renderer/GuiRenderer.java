@@ -43,6 +43,7 @@ public class GuiRenderer {
     public static GuiTexture FAVORITE_NO, FAVORITE_YES;
     public static GuiTexture COPY, PASTE;
     public static GuiTexture VEXORA;
+    public static GuiTexture DISCORD;
 
     public GuiTheme theme;
 
@@ -79,6 +80,7 @@ public class GuiRenderer {
         COPY = addTexture(VexoraClient.identifier("textures/icons/gui/copy.png"));
         PASTE = addTexture(VexoraClient.identifier("textures/icons/gui/paste.png"));
         VEXORA = addTexture(VexoraClient.identifier("textures/icons/gui/vexora.png"));
+        DISCORD = addTexture(VexoraClient.identifier("textures/icons/gui/discord.png"));
 
         TEXTURE = TEXTURE_PACKER.pack();
     }
