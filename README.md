@@ -21,6 +21,7 @@ The jar brings these with it, so there is nothing else to install for them. If a
 | Mod | What it does |
 | --- | --- |
 | [Lithium](https://modrinth.com/mod/lithium) | faster game logic, mostly on the server side, also in singleplayer |
+| [BadOptimizations](https://modrinth.com/mod/badoptimizations) | skips client work that changes nothing, such as redundant light map updates |
 | [FerriteCore](https://modrinth.com/mod/ferrite-core) | lower memory use |
 | [spark](https://modrinth.com/mod/spark) | profiler, to see where time goes (`/spark`) |
 

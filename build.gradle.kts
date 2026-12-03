@@ -91,6 +91,8 @@ dependencies {
     jij("maven.modrinth:ferrite-core:9.0.0-fabric") { isTransitive = false }
     jij("maven.modrinth:spark:1.10.187-fabric") { isTransitive = false }
     jij(libs.lithium) { isTransitive = false }
+    // Version IDs: the version number is shared with builds for other Minecraft versions
+    jij("maven.modrinth:badoptimizations:J0NMnnFn") { isTransitive = false } // 3.0.1
 
     // Libraries (JAR-in-JAR)
     jij(libs.orbit)
