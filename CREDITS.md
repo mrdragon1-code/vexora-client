@@ -13,6 +13,10 @@ Vexora Client is a modified version of [Meteor Client](https://github.com/Meteor
 | [Lithium](https://github.com/CaffeineMC/lithium-fabric) | JellySquid, 2No2Name and contributors | LGPL-3.0 |
 | [BadOptimizations](https://github.com/imthosea/BadOptimizations) | Thosea | ISC |
 | [ImmediatelyFast](https://github.com/RaphiMC/ImmediatelyFast) | RaphiMC | LGPL-3.0-or-later |
+| [More Culling](https://github.com/fxmorin/moreculling) | FX - PR0CESS, 1Foxy2 | GPL-3.0 |
+| [conditional-mixin](https://github.com/Fallen-Breath/conditional-mixin) (inside More Culling) | Fallen_Breath | LGPL-3.0 |
+| [Cloth Config](https://github.com/shedaniel/ClothConfig) | shedaniel | LGPL-3.0 |
+| [cloth-basic-math](https://github.com/shedaniel/cloth-basic-math) (inside Cloth Config) | shedaniel | Unlicense |
 | [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api) (inside spark) | lucko and contributors | MIT |
 | [Fabric API](https://github.com/FabricMC/fabric) modules | FabricMC | Apache-2.0 |
 | [Orbit](https://github.com/MeteorDevelopment/orbit), [Starscript](https://github.com/MeteorDevelopment/starscript) | Meteor Development | MIT |

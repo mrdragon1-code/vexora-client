@@ -23,6 +23,10 @@ Other libraries
 spark 1.10.187, GPL-3.0 - source: https://github.com/lucko/spark
 Lithium 0.26.4, LGPL-3.0 - source: https://github.com/CaffeineMC/lithium-fabric
 ImmediatelyFast 1.17.1, LGPL-3.0-or-later - source: https://github.com/RaphiMC/ImmediatelyFast
+More Culling 1.9.2, GPL-3.0-only - source: https://github.com/fxmorin/moreculling
+conditional-mixin 0.6.3, inside More Culling, LGPL-3.0 - source: https://github.com/Fallen-Breath/conditional-mixin
+Cloth Config 26.3.161, LGPL-3.0 - source: https://github.com/shedaniel/ClothConfig
+cloth-basic-math 0.6.1, inside Cloth Config, Unlicense - source: https://github.com/shedaniel/cloth-basic-math
 MinecraftAuth 5.0.2, LGPL-3.0 (license inside its jar) - source: https://github.com/RaphiMC/MinecraftAuth
 Fabric API (fabric-api-base, fabric-resource-loader-v1), Apache-2.0 - https://github.com/FabricMC/fabric
 WaybackAuthLib 1.1.0, Apache-2.0 - https://github.com/florianreuth/waybackauthlib
