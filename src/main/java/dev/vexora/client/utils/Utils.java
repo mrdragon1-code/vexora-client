@@ -31,6 +31,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.core.BlockPos;
@@ -437,6 +438,12 @@ public class Utils {
         }
 
         return "";
+    }
+
+    /** Like {@link Utils#getWorldName()}, but tells one Realm from another: there that name is "realms" for all of them. */
+    public static String getDistinctWorldName() {
+        ServerData server = mc.getCurrentServer();
+        return !mc.isLocalServer() && server != null && server.isRealm() ? "realms/" + server.name : getWorldName();
     }
 
     public static String nameToTitle(String name) {

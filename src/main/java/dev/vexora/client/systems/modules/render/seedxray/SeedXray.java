@@ -267,8 +267,14 @@ public class SeedXray extends Module {
     private volatile Map<OreCategory, Integer> counts = Map.of();
     private volatile @Nullable Mark nearest;
     private final Map<OreCategory, Color[]> palette = new EnumMap<>(OreCategory.class);
+    /**
+     * The blocks marked in the refresh under way, as veins of neighbouring chunks can claim the same one. Kept between
+     * refreshes: growing a new one each time costs more than the rest of the counting.
+     */
+    private final LongOpenHashSet taken = new LongOpenHashSet();
     private int tickCounter;
     private boolean warnedNoSeed;
+    private boolean hintShown;
 
     public SeedXray() {
         super(Categories.Render, "seed-xray", "Marks ores predicted from the world seed. Works on servers whose anti-xray hides ores from the client.", "ore-sim", "seed-esp");
@@ -334,7 +340,9 @@ public class SeedXray extends Module {
 
     @Override
     public void onActivate() {
-        info("Seed XRay is on. Press Right Shift and open the Seed XRay tab to set the seed and choose which ores to show.");
+        // This also runs on every join with the module left on: once a game is enough
+        if (!hintShown) info("Seed XRay is on. Press Right Shift and open the Seed XRay tab to set the seed and choose which ores to show.");
+        hintShown = true;
         worker = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "Vexora SeedXray");
             thread.setDaemon(true);
@@ -364,6 +372,8 @@ public class SeedXray extends Module {
         counts = Map.of();
         nearest = null;
         alerted.clear();
+        taken.clear();
+        taken.trim();
         tickCounter = 0;
     }
 
@@ -371,7 +381,7 @@ public class SeedXray extends Module {
 
     private void rememberSeed(String value) {
         seedWorldUnrecorded = false;
-        seedWorld = Utils.canUpdate() ? Utils.getWorldName() : "";
+        seedWorld = Utils.canUpdate() ? Utils.getDistinctWorldName() : "";
         if (seedWorld.isEmpty()) return;
 
         if (value.isBlank()) serverSeeds.remove(seedWorld);
@@ -386,7 +396,7 @@ public class SeedXray extends Module {
         if (!Utils.canUpdate()) return;
         if (seedWorldUnrecorded) recoverSeedWorld();
 
-        String key = Utils.getWorldName();
+        String key = Utils.getDistinctWorldName();
         if (key.equals(seedWorld)) return;
 
         if (seedWorld.isEmpty() && !seed.get().isBlank()) {
@@ -398,15 +408,16 @@ public class SeedXray extends Module {
     }
 
     /**
-     * Builds up to 1.0.1 kept one seed for all singleplayer worlds, under "minecraft". It moves to the world whose seed hash
-     * it matches.
+     * Older builds kept one seed for several worlds: all singleplayer worlds under "minecraft" up to 1.0.1, all Realms
+     * under "realms" up to 1.0.3. It moves to the world whose seed hash it matches.
      */
     private String takeOldSharedSeed(String key) {
-        String stored = serverSeeds.getOrDefault("minecraft", "");
+        String shared = mc.isLocalServer() ? "minecraft" : key.startsWith("realms/") ? "realms" : "";
+        String stored = serverSeeds.getOrDefault(shared, "");
         OptionalLong parsed = SeedTools.parseSeed(stored);
-        if (!mc.isLocalServer() || parsed.isEmpty() || !SeedFinder.matches(parsed.getAsLong(), serverSeedHash(mc.level))) return "";
+        if (parsed.isEmpty() || !SeedFinder.matches(parsed.getAsLong(), serverSeedHash(mc.level))) return "";
 
-        serverSeeds.remove("minecraft");
+        serverSeeds.remove(shared);
         serverSeeds.put(key, stored);
         return stored;
     }
@@ -481,6 +492,8 @@ public class SeedXray extends Module {
         Dimension dimension = PlayerUtils.getDimension();
 
         if (level != activeLevel) followServer(level);
+        // Switching the detection or the deep search off also ends a search under way
+        if (autoState == AutoState.SEARCHING && !(autoDetectApplies() && deepSearch.get())) resetAutoDetect();
         if (autoDetectApplies()) runAutoDetect(level);
 
         OptionalLong resolved = resolveSeed();
@@ -669,7 +682,7 @@ public class SeedXray extends Module {
 
     /** A new level is also what a dimension change gives: only another server or another seed hash starts detection over. */
     private void followServer(ClientLevel level) {
-        String world = Utils.getWorldName();
+        String world = Utils.getDistinctWorldName();
         long hash = serverSeedHash(level);
         if (world.equals(detectionWorld) && hash == detectionHash) return;
 
@@ -707,7 +720,7 @@ public class SeedXray extends Module {
 
                 Long known = findKnownSeed(serverHash);
                 if (known != null) applyDetectedSeed(known, "known seed");
-                else if (trySeedCommand.get() && !seedCommandSent) {
+                else if (trySeedCommand.get() && !seedCommandSent && serverOffersSeedCommand()) {
                     autoState = AutoState.ASKING;
                     autoTicks = 0;
                     seedCommandSent = true;
@@ -771,8 +784,14 @@ public class SeedXray extends Module {
         search = null;
 
         seed.set(Long.toString(detected));
-        info("Seed found (%s): %d", source, detected);
+        // Done before telling: the message holds the seed, and reading it back must not find it again
         finishAutoDetect();
+        info("Seed found (%s): %d", source, detected);
+    }
+
+    /** A server sends only the commands the player may use: asking for any other just prints an error in chat. */
+    private boolean serverOffersSeedCommand() {
+        return mc.getConnection() != null && mc.getConnection().getCommands().getRoot().getChild("seed") != null;
     }
 
     private void finishAutoDetect() {
@@ -785,7 +804,7 @@ public class SeedXray extends Module {
     @EventHandler(priority = EventPriority.HIGHEST)
     private void onChatMessage(ReceiveMessageEvent event) {
         if (!autoDetectApplies() || mc.level == null) return;
-        if (autoState == AutoState.DONE || autoState == AutoState.FAILED) return;
+        if (autoState == AutoState.DONE) return;
 
         String text = event.getMessage().getString();
 
@@ -798,9 +817,15 @@ public class SeedXray extends Module {
             }
         }
 
+        // Before the long search the numbers are kept for later; during it, or after it gave up, they are tried at once
+        boolean tryNow = autoState == AutoState.SEARCHING || autoState == AutoState.FAILED;
         for (Long number : SeedFinder.numbersIn(text)) {
-            if (chatCandidates.size() >= MAX_CHAT_CANDIDATES) break;
-            chatCandidates.add(number);
+            if (tryNow) {
+                if (SeedFinder.matches(number, serverSeedHash(mc.level))) {
+                    applyDetectedSeed(number, "chat");
+                    return;
+                }
+            } else if (chatCandidates.size() < MAX_CHAT_CANDIDATES) chatCandidates.add(number);
         }
     }
 
@@ -1119,8 +1144,8 @@ public class SeedXray extends Module {
         // Farthest on top: only the nearest marks are kept, so a large radius never sorts everything.
         PriorityQueue<Mark> closest = new PriorityQueue<>(Comparator.comparingDouble(Mark::distanceSq).reversed());
         List<Mark> alerts = new ArrayList<>();
-        Map<OreCategory, Integer> counted = new EnumMap<>(OreCategory.class);
-        LongOpenHashSet taken = new LongOpenHashSet(); // veins of neighbouring chunks can claim the same block
+        int[] tally = new int[OreCategory.values().length];
+        taken.clear();
 
         for (Map.Entry<Long, ChunkResult> chunk : simulation.results.entrySet()) {
             long key = chunk.getKey();
@@ -1140,7 +1165,7 @@ public class SeedXray extends Module {
                 double dy = pos.getY() + 0.5 - py;
                 double dz = pos.getZ() + 0.5 - pz;
                 double distanceSq = dx * dx + dy * dy + dz * dz;
-                counted.merge(ore.category(), 1, Integer::sum);
+                tally[ore.category().ordinal()]++;
 
                 boolean alert = distanceSq <= alertSq && !ore.visible() && RARE.contains(ore.category());
                 if (!alert && closest.size() >= limit && distanceSq >= closest.element().distanceSq()) continue;
@@ -1155,6 +1180,11 @@ public class SeedXray extends Module {
         List<Mark> next = new ArrayList<>(closest);
         next.sort(Comparator.comparingDouble(Mark::distanceSq));
         alerts.sort(Comparator.comparingDouble(Mark::distanceSq));
+
+        Map<OreCategory, Integer> counted = new EnumMap<>(OreCategory.class);
+        for (OreCategory category : OreCategory.values()) {
+            if (tally[category.ordinal()] > 0) counted.put(category, tally[category.ordinal()]);
+        }
 
         counts = counted;
         nearest = next.isEmpty() ? null : next.getFirst();

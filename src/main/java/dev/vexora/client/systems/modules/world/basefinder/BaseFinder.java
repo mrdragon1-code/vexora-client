@@ -336,8 +336,14 @@ public class BaseFinder extends Module {
         return worstScanNanos / 1_000_000.0;
     }
 
+    /** The buttons of the tab work on what is remembered for this world, which is only there while the module is on. */
+    private boolean hasResults() {
+        if (file == null) warning("Switch Base Finder on first.");
+        return file != null;
+    }
+
     public void ignore(BlockPos spot) {
-        if (file == null) return;
+        if (!hasResults()) return;
 
         store.ignored.add(spot.asLong());
         if (banner != null && BaseAreas.isCloseTo(banner, store.ignored, IGNORE_RANGE)) banner = null;
@@ -351,7 +357,7 @@ public class BaseFinder extends Module {
     }
 
     public void resetIgnored() {
-        if (file == null) return;
+        if (!hasResults()) return;
 
         store.ignored.clear();
         reevaluate = true;
@@ -361,7 +367,7 @@ public class BaseFinder extends Module {
 
     /** Forgets everything found in this dimension and reads the chunks around again. */
     public void clearResults() {
-        if (file == null) return;
+        if (!hasResults()) return;
 
         store.chunks.clear();
         store.places.clear();
@@ -491,7 +497,7 @@ public class BaseFinder extends Module {
     /** Where what is found in the current world and dimension is remembered. */
     public static Path storeFile() {
         String dimension = VexoraClient.mc.level.dimension().identifier().toString().replace(':', '_').replace('/', '_');
-        return VexoraClient.FOLDER.toPath().resolve("bases").resolve(Utils.getFileWorldName()).resolve(dimension + ".json");
+        return VexoraClient.FOLDER.toPath().resolve("bases").resolve(Utils.toFileName(Utils.getDistinctWorldName())).resolve(dimension + ".json");
     }
 
     /** Switches to what is remembered about the world and dimension the player is in. */
