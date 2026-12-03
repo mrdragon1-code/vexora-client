@@ -14,6 +14,16 @@ Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, 
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 and the Vexora jar from the release into the `mods` folder.
 3. In game, press **Right Shift** to open the GUI and go to the **Seed XRay** tab. The Discord icon at the end of the top bar opens the server.
 
+## Included mods
+
+The jar brings these with it, so there is nothing else to install for them. If a newer copy of one is already in `mods`, Fabric Loader uses that one.
+
+| Mod | What it does |
+| --- | --- |
+| [Lithium](https://modrinth.com/mod/lithium) | faster game logic, mostly on the server side, also in singleplayer |
+| [FerriteCore](https://modrinth.com/mod/ferrite-core) | lower memory use |
+| [spark](https://modrinth.com/mod/spark) | profiler, to see where time goes (`/spark`) |
+
 ## Styles
 
 Vexora comes with three looks and its own artwork: **Ink Gold**, **Night Teal** (default) and **Slate Red**. A style paints the game's menus (artwork, buttons, sliders, checkboxes and tabs), the backdrop and windows of the Vexora GUI and the GUI colors. Pick it with the **Theme** button at the bottom of Minecraft's **Options** screen or with the `style` setting in the Config tab. Colors you changed yourself are kept, and the *Vexora Mono* theme stays black and white. The **Vexora GUI** button next to it opens the GUI, with or without a world. On the title screen the Discord icon beside the small buttons opens the Vexora server. Switch off `vexora-main-menu` to get the vanilla menus back.

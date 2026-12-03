@@ -81,16 +81,16 @@ dependencies {
     // Compat fixes
     compileOnly(fabricApi.module("fabric-renderer-indigo", fapiVersion))
     compileOnly(libs.sodium) { isTransitive = false }
-    compileOnly(libs.lithium) { isTransitive = false }
     compileOnly(libs.iris) { isTransitive = false }
 
     compileOnly(libs.baritone)
     compileOnly(libs.modmenu)
 
-    // Bundled mods (jar-in-jar): FerriteCore (MIT) and spark (GPL-3.0-only, compatible with this GPL-3.0 distribution).
+    // Bundled mods (jar-in-jar), with licences that allow it: see CREDITS.md.
     // They go through jij so the transitive-library handling below still applies to the other bundled libraries.
     jij("maven.modrinth:ferrite-core:9.0.0-fabric") { isTransitive = false }
     jij("maven.modrinth:spark:1.10.187-fabric") { isTransitive = false }
+    jij(libs.lithium) { isTransitive = false }
 
     // Libraries (JAR-in-JAR)
     jij(libs.orbit)

@@ -17,7 +17,7 @@ baritone = "26.1-SNAPSHOT"
 # Sodium (https://github.com/CaffeineMC/sodium-fabric)
 sodium = "mc26.3-0.9.3-fabric"
 # Lithium (https://github.com/CaffeineMC/lithium-fabric)
-lithium = "mc26.3-0.26.2-fabric"
+lithium = "mc26.3-0.26.4-fabric"
 # Iris (https://github.com/IrisShaders/Iris)
 iris = "1.11.7+26.3-fabric"
 # ModMenu (https://github.com/TerraformersMC/ModMenu)

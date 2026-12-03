@@ -21,6 +21,7 @@ fabric-permissions-api 0.7.0, inside spark - https://github.com/lucko/fabric-per
 Other libraries
 
 spark 1.10.187, GPL-3.0 - source: https://github.com/lucko/spark
+Lithium 0.26.4, LGPL-3.0 - source: https://github.com/CaffeineMC/lithium-fabric
 MinecraftAuth 5.0.2, LGPL-3.0 (license inside its jar) - source: https://github.com/RaphiMC/MinecraftAuth
 Fabric API (fabric-api-base, fabric-resource-loader-v1), Apache-2.0 - https://github.com/FabricMC/fabric
 WaybackAuthLib 1.1.0, Apache-2.0 - https://github.com/florianreuth/waybackauthlib
@@ -28,7 +29,7 @@ Netty handler-proxy and codec-socks 4.2.16, Apache-2.0 - https://github.com/nett
 Javassist 3.28.0, used under the Apache-2.0 - https://www.javassist.org
 Reflections 0.10.2, used under the Apache-2.0 - https://github.com/ronmamo/reflections
 
-The Apache License 2.0 is in Apache-2.0.txt next to this file.
+The Apache License 2.0 is in Apache-2.0.txt and the LGPL 3.0 in LGPL-3.0.txt next to this file.
 
 
 Fonts
