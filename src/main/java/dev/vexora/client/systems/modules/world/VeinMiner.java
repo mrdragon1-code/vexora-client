@@ -217,7 +217,7 @@ public class VeinMiner extends Module {
         }
 
         public boolean shouldRemove() {
-            return mc.level.getBlockState(blockPos).getBlock() != originalBlock || Utils.distance(mc.player.getX() - 0.5, mc.player.getY() + mc.player.getEyeHeight(mc.player.getPose()), mc.player.getZ() - 0.5, blockPos.getX() + direction.getStepX(), blockPos.getY() + direction.getStepY(), blockPos.getZ() + direction.getStepZ()) > mc.player.blockInteractionRange();
+            return mc.level.getBlockState(blockPos).getBlock() != originalBlock || !isInReach(blockPos.relative(direction));
         }
 
         public void mine() {
@@ -257,20 +257,36 @@ public class VeinMiner extends Module {
         }
     }
 
-    private void mineNearbyBlocks(Item item, BlockPos pos, Direction dir, int depth) {
-        if (depth <= 0) return;
-        if (!foundBlockPositions.add(pos)) return;
-        if (Utils.distance(mc.player.getX() - 0.5, mc.player.getY() + mc.player.getEyeHeight(mc.player.getPose()), mc.player.getZ() - 0.5, pos.getX(), pos.getY(), pos.getZ()) > mc.player.blockInteractionRange())
-            return;
-        for (Vec3i neighbourOffset : blockNeighbours) {
-            BlockPos neighbour = pos.offset(neighbourOffset);
-            if (mc.level.getBlockState(neighbour).getBlock().asItem() == item) {
-                MyBlock block = blockPool.get();
-                block.set(neighbour, dir);
-                blocks.add(block);
-                mineNearbyBlocks(item, neighbour, dir, depth - 1);
+    /** Breadth first: each block once, at its fewest steps from the one that was hit, and mined from there outwards. */
+    private void mineNearbyBlocks(Item item, BlockPos origin, Direction dir, int depth) {
+        foundBlockPositions.add(origin);
+        List<BlockPos> ring = List.of(origin);
+
+        for (int step = 0; step < depth && !ring.isEmpty(); step++) {
+            List<BlockPos> next = new ArrayList<>();
+            for (BlockPos pos : ring) {
+                if (!isInReach(pos)) continue;
+
+                for (Vec3i neighbourOffset : blockNeighbours) {
+                    BlockPos neighbour = pos.offset(neighbourOffset);
+                    BlockState state = mc.level.getBlockState(neighbour);
+                    // Air has to be left out by itself: a block without an item has the same "item" as air
+                    if (state.isAir() || state.getBlock().asItem() != item || !foundBlockPositions.add(neighbour)) continue;
+
+                    if (!isMiningBlock(neighbour)) {
+                        MyBlock block = blockPool.get();
+                        block.set(neighbour, dir);
+                        blocks.add(block);
+                    }
+                    next.add(neighbour);
+                }
             }
+            ring = next;
         }
+    }
+
+    private boolean isInReach(BlockPos pos) {
+        return Utils.distance(mc.player.getX() - 0.5, mc.player.getY() + mc.player.getEyeHeight(mc.player.getPose()), mc.player.getZ() - 0.5, pos.getX(), pos.getY(), pos.getZ()) <= mc.player.blockInteractionRange();
     }
 
     @Override
