@@ -26,6 +26,7 @@ import dev.vexora.client.mixininterface.IClientboundExplodePacket;
 import dev.vexora.client.pathing.BaritoneUtils;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.modules.Modules;
+import dev.vexora.client.utils.world.HiddenContainers;
 import dev.vexora.client.systems.modules.movement.Velocity;
 import dev.vexora.client.systems.modules.player.NoRotate;
 import dev.vexora.client.systems.modules.render.NoRender;
@@ -93,7 +94,13 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
     @Inject(method = "handleLevelChunkWithLight", at = @At("TAIL"))
     private void onHandleLevelChunkWithLight(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
         LevelChunk chunk = minecraft.level.getChunk(packet.x(), packet.z());
+        HiddenContainers.onChunk(minecraft.level, packet, chunk);
         VexoraClient.EVENT_BUS.post(new ChunkDataEvent(chunk));
+    }
+
+    @Inject(method = "handleForgetLevelChunk", at = @At("TAIL"))
+    private void onHandleForgetLevelChunk(ClientboundForgetLevelChunkPacket packet, CallbackInfo ci) {
+        HiddenContainers.unload(packet.pos().x(), packet.pos().z());
     }
 
     @Inject(method = "handleContainerSetSlot", at = @At("TAIL"))

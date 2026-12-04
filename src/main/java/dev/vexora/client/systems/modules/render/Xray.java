@@ -6,17 +6,22 @@
 package dev.vexora.client.systems.modules.render;
 
 import dev.vexora.client.MixinPlugin;
+import dev.vexora.client.events.render.Render3DEvent;
 import dev.vexora.client.events.render.RenderBlockEntityEvent;
 import dev.vexora.client.events.world.AmbientOcclusionEvent;
 import dev.vexora.client.events.world.ChunkOcclusionEvent;
 import dev.vexora.client.gui.GuiTheme;
 import dev.vexora.client.gui.widgets.WWidget;
 import dev.vexora.client.mixin.BlockEntityRenderStateAccessor;
+import dev.vexora.client.renderer.ShapeMode;
 import dev.vexora.client.settings.*;
 import dev.vexora.client.systems.modules.Categories;
 import dev.vexora.client.systems.modules.Module;
 import dev.vexora.client.systems.modules.Modules;
+import dev.vexora.client.utils.render.color.Color;
+import dev.vexora.client.utils.render.color.SettingColor;
 import dev.vexora.client.utils.world.BlockUtils;
+import dev.vexora.client.utils.world.HiddenContainers;
 import meteordevelopment.orbit.EventHandler;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.minecraft.core.BlockPos;
@@ -85,8 +90,49 @@ public class Xray extends Module {
         })
         .build());
 
+    private final SettingGroup sgHidden = settings.createGroup("Hidden Containers");
+
+    private final Setting<Boolean> hiddenContainers = sgHidden.add(new BoolSetting.Builder()
+        .name("hidden-containers")
+        .description("Marks containers that the server hid from the block data but still lists in the chunk packet.")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<SettingColor> hiddenContainerColor = sgHidden.add(new ColorSetting.Builder()
+        .name("hidden-container-color")
+        .description("The color of hidden containers.")
+        .defaultValue(new SettingColor(255, 0, 200, 255))
+        .visible(hiddenContainers::get)
+        .build()
+    );
+
+    private final Setting<Integer> hiddenContainerFill = sgHidden.add(new IntSetting.Builder()
+        .name("hidden-container-fill-opacity")
+        .description("The opacity of the box fill.")
+        .defaultValue(50)
+        .range(0, 255)
+        .sliderMax(255)
+        .visible(hiddenContainers::get)
+        .build()
+    );
+
+    private final Color hiddenLine = new Color(0, 0, 0, 0);
+    private final Color hiddenSide = new Color(0, 0, 0, 0);
+
     public Xray() {
         super(Categories.XRay, "xray", "Only renders specified blocks. Good for mining.");
+    }
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        if (!hiddenContainers.get() || mc.level == null) return;
+
+        hiddenLine.set(hiddenContainerColor.get());
+        hiddenSide.set(hiddenLine);
+        hiddenSide.a = hiddenContainerFill.get();
+
+        HiddenContainers.forEach(mc.level, pos -> event.renderer.box(pos, hiddenSide, hiddenLine, ShapeMode.Both, 0));
     }
 
     @Override
