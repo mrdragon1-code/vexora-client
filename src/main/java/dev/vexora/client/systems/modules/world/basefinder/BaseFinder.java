@@ -91,8 +91,10 @@ public class BaseFinder extends Module {
     private static final int POINTED_AT = 5;
     private static final int HIGHLIGHTED = 500;
     private static final double TITLE_SCALE = 1.5;
-    /** A new place is announced only when no chunk near it has arrived for this long. */
+    /** A new place is announced once no chunk near it has arrived for this long. */
     private static final int SETTLE_TICKS = 60;
+    /** Chunks keep coming in ahead of a player on the move: a place waits for them no longer than this after its own. */
+    private static final int PATIENCE_TICKS = 120;
     /** Blocks of natural ground over a spot that make it underground: a roof has fewer. */
     private static final int COVER_BLOCKS = 3;
     /** Spots this close are about the same place. */
@@ -458,7 +460,7 @@ public class BaseFinder extends Module {
 
     private void forgetOldArrivals() {
         now++;
-        while (!arrivals.isEmpty() && now - arrivals.get(arrivals.firstLongKey()) >= SETTLE_TICKS) arrivals.removeFirstLong();
+        while (!arrivals.isEmpty() && now - arrivals.get(arrivals.firstLongKey()) >= PATIENCE_TICKS) arrivals.removeFirstLong();
     }
 
     @EventHandler
@@ -808,10 +810,13 @@ public class BaseFinder extends Module {
     }
 
     private boolean isSettled(BlockPos point) {
+        // Forgotten arrivals are old ones
+        boolean waitedEnough = !arrivals.containsKey(ChunkPos.pack(point.getX() >> 4, point.getZ() >> 4));
         for (int x = -SETTLE_CHUNKS; x <= SETTLE_CHUNKS; x++) {
             for (int z = -SETTLE_CHUNKS; z <= SETTLE_CHUNKS; z++) {
                 long key = ChunkPos.pack((point.getX() >> 4) + x, (point.getZ() >> 4) + z);
-                if (pending.contains(key) || arrivals.containsKey(key)) return false;
+                if (pending.contains(key)) return false;
+                if (!waitedEnough && arrivals.containsKey(key) && now - arrivals.get(key) < SETTLE_TICKS) return false;
             }
         }
         return true;
