@@ -33,11 +33,9 @@ Vexora comes with three looks and its own artwork: **Ink Gold**, **Night Teal** 
 
 ## Discord presence
 
-The module **discord-presence** (Misc, off by default) shows *Vexora Client* with its icon as your activity on Discord. Discord takes the name and the picture from a Discord application, which you create once:
+The module **discord-presence** (Misc, off by default) shows *Vexora Client* with its icon as your activity on Discord. Switch it on while the Discord app is running; there is nothing to set up. Discord loads the picture from this repository.
 
-1. Create an application named `Vexora Client` in the [Discord developer portal](https://discord.com/developers/applications).
-2. Under *Rich Presence → Art Assets*, upload one of the pictures in [`tools/discord/`](tools/discord) with the name `vexora`.
-3. Copy the *Application ID* from *General Information* into the module setting `application-id`, then switch the module on.
+To show it under another name, create an application in the [Discord developer portal](https://discord.com/developers/applications) and put its *Application ID* into the setting `application-id`. The setting `image-key` takes the https address of a picture, such as the others in [`tools/discord/`](tools/discord), or the name of an art asset uploaded to your application. Switch the module off and on after changing them.
 
 By default the activity shows the Minecraft version and "In game" or the menu you are in: no player name, server or world. Discord's own game detection may list Minecraft next to it, which you can turn off in Discord's activity settings. The module only sets your activity; it does not change Discord's in-game overlay.
 
@@ -94,7 +92,7 @@ It only sees the chunks the server sends, so no farther than the view distance, 
 ## Privacy
 
 - No requests to upstream servers: the online-player ping, the cape lists and the addon commit checks are removed.
-- `discord-presence` is not switched on at first start and needs your own application ID. It talks to the Discord app on your computer, and Discord shows your activity to others according to your Discord settings.
+- `discord-presence` is not switched on at first start. When on, it talks to the Discord app on your computer, and Discord shows your activity to others according to your Discord settings; it fetches the default picture from this repository.
 - `server-spoof` is switched on at first start: client brand `vanilla`, and the `fabric` / `minecraft:register` channels are not sent.
 
 ## Build from source

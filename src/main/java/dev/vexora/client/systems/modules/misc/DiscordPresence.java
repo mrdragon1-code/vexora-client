@@ -37,12 +37,15 @@ import java.net.URI;
 import static dev.vexora.client.VexoraClient.mc;
 
 /**
- * Discord Rich Presence under Vexora's own name. Discord takes the name and the art from a Discord application, so the
- * module needs the ID of one; it never borrows another project's. Nothing about the player or the server is sent unless
- * it is written into the two lines.
+ * Discord Rich Presence under Vexora's own name. Discord takes the name from a Discord application: the default is
+ * Vexora's, never another project's. Nothing about the player or the server is sent unless it is written into the two
+ * lines.
  */
 public class DiscordPresence extends Module {
     private static final String PORTAL = "https://discord.com/developers/applications";
+    /** The ID of the Discord application "Vexora Client". It is public, and no secret goes with it. */
+    private static final String VEXORA_APPLICATION = "1578461453114146901";
+    private static final String VEXORA_PICTURE = "https://raw.githubusercontent.com/mrdragon1-code/vexora-client/master/tools/discord/vexora-night-teal.png";
     private static final int POLL_TICKS = 20;
     private static final int RETRY_TICKS = 600;
     // In polls. Discord accepts only a few changes every twenty seconds, and a closed Discord only shows on a write.
@@ -52,15 +55,15 @@ public class DiscordPresence extends Module {
 
     private final Setting<String> applicationId = sgGeneral.add(new StringSetting.Builder()
         .name("application-id")
-        .description("ID of your Discord application. Discord shows the application's name, so call it Vexora Client. Switch the module off and on after changing it.")
-        .defaultValue("")
+        .description("ID of the Discord application whose name Discord shows. The default is Vexora's own. Switch the module off and on after changing it.")
+        .defaultValue(VEXORA_APPLICATION)
         .build()
     );
 
     private final Setting<String> imageKey = sgGeneral.add(new StringSetting.Builder()
         .name("image-key")
-        .description("Name of the art asset with the Vexora icon, uploaded to the application under Rich Presence.")
-        .defaultValue("vexora")
+        .description("Picture of the activity: an https address, or the name of an art asset uploaded to the application.")
+        .defaultValue(VEXORA_PICTURE)
         .build()
     );
 
@@ -98,7 +101,7 @@ public class DiscordPresence extends Module {
     @Override
     public void onActivate() {
         if (parseId() <= 0) {
-            fail("Set application-id to the ID of your Discord application first.");
+            fail("application-id is not the ID of a Discord application. Reset the setting to use Vexora's.");
             return;
         }
 

@@ -17,6 +17,7 @@ import dev.vexora.client.gui.VexoraStyle;
 import dev.vexora.client.gui.tabs.Tabs;
 import dev.vexora.client.gui.tabs.builtin.SeedXrayTab;
 import dev.vexora.client.gui.themes.vexora.VexoraGuiTheme;
+import dev.vexora.client.settings.Setting;
 import dev.vexora.client.systems.config.Config;
 import dev.vexora.client.systems.hud.Hud;
 import dev.vexora.client.systems.modules.Modules;
@@ -485,16 +486,20 @@ public final class VexoraSelfTest {
         }
     }
 
-    /** Without an application ID the presence must switch itself off instead of borrowing another application. */
+    /** With the application ID taken out the presence must switch itself off. */
     private void checkDiscordWithoutId() {
         DiscordPresence presence = Modules.get().get(DiscordPresence.class);
-        if (presence.isActive() || !presence.settings.get("application-id").get().equals("")) {
-            log("discord presence: configured here, not touched");
+        if (presence.isActive()) {
+            log("discord presence: switched on here, not touched");
             return;
         }
 
+        Setting<?> id = presence.settings.get("application-id");
+        String own = (String) id.get();
+        id.parse("");
         presence.enable();
         log("discord presence without an ID: active=" + presence.isActive() + " -> " + (presence.isActive() ? "WRONG" : "SWITCHED ITSELF OFF"));
+        id.parse(own);
     }
 
     private boolean onTitleScreen() {
