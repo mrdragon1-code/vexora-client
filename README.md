@@ -78,6 +78,12 @@ In one singleplayer test world the prediction found 98.1% of the real ores in th
 - **Seed check:** if the seed hash sent by the server equals the hash of your seed, the module shows `seed verified`. Otherwise it compares the ores next to air with the prediction and shows `seed ok`, `seed?` or `seed wrong` (a heuristic).
 - A large radius needs more CPU and memory; the block checks are spread over the ticks.
 
+## Hidden containers
+
+Some anti-xray setups (Paper's engine modes, for one) replace the block of a buried chest or barrel but still list its position in the chunk data, which the game normally drops. With **hidden-containers** on (the default), `xray` draws a box on each of those positions. A box goes away when its chunk unloads, when the block is mined or revealed, and when you change world or dimension. The settings are in the *Hidden Containers* group of `xray`: on or off, colour and fill opacity.
+
+It only works where the server still sends those entries. A server or plugin that leaves them out (Orebfuscator and similar plugins may) gives it nothing to show, and a container whose block is sent as it is has no box: `storage-esp` shows those.
+
 ## Base Finder
 
 Looks through the chunks around you for the blocks a player base is made of, and warns you in red when it finds a possible one. It has its own tab; the module is `base-finder` in *XRay*.
