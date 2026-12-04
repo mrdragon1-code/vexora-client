@@ -8,8 +8,10 @@ package dev.vexora.client.gui;
 import dev.vexora.client.VexoraClient;
 import dev.vexora.client.systems.config.Config;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.debug.GameModeSwitcherScreen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -33,6 +35,8 @@ public final class VexoraWatermark {
         if (screen instanceof WidgetScreen || mc.level == null && VexoraBackdrop.replacesMenus()) return;
         // Inventories, chests and other in-world interfaces keep their own look.
         if (screen.isInGameUi() && !gameMenu) return;
+        // Chat and the game mode switcher leave the world in plain view: a mark there would sit across it.
+        if (screen instanceof ChatScreen || screen instanceof GameModeSwitcherScreen) return;
 
         int alpha = config.menuWatermarkOpacity.get();
         if (alpha <= 0) return;
