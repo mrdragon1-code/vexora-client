@@ -148,6 +148,11 @@ public class VeinMiner extends Module {
         foundBlockPositions.clear();
     }
 
+    /** Whether a vein is being worked through, which the game's own mining with the held button must not interrupt. */
+    public boolean isMining() {
+        return isActive() && !blocks.isEmpty();
+    }
+
     private boolean isMiningBlock(BlockPos pos) {
         for (MyBlock block : blocks) {
             if (block.blockPos.equals(pos)) return true;
@@ -217,7 +222,8 @@ public class VeinMiner extends Module {
         }
 
         public boolean shouldRemove() {
-            return mc.level.getBlockState(blockPos).getBlock() != originalBlock || !isInReach(blockPos.relative(direction));
+            // One that cannot be mined would stay at the head of the queue for ever
+            return mc.level.getBlockState(blockPos).getBlock() != originalBlock || !BlockUtils.canBreak(blockPos) || !isInReach(blockPos.relative(direction));
         }
 
         public void mine() {

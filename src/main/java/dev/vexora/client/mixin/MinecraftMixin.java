@@ -27,6 +27,7 @@ import dev.vexora.client.systems.modules.player.Multitask;
 import dev.vexora.client.systems.modules.render.ESP;
 import dev.vexora.client.systems.modules.render.Freecam;
 import dev.vexora.client.systems.modules.world.HighwayBuilder;
+import dev.vexora.client.systems.modules.world.VeinMiner;
 import dev.vexora.client.utils.Utils;
 import dev.vexora.client.utils.misc.CPSUtils;
 import dev.vexora.client.utils.misc.VexoraStarscript;
@@ -230,6 +231,12 @@ public abstract class MinecraftMixin implements IMinecraft {
     @ModifyExpressionValue(method = "continueAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
     private boolean continueAttackModifyIsUsingItem(boolean original) {
         return !Modules.get().isActive(Multitask.class) && original;
+    }
+
+    // Vein Miner takes the held button over while it works: two blocks mined in turn restart each other every tick
+    @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
+    private void continueAttackWaitForVeinMiner(boolean down, CallbackInfo ci) {
+        if (down && Modules.get().get(VeinMiner.class).isMining()) ci.cancel();
     }
 
     @ModifyExpressionValue(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
