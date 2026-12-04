@@ -45,6 +45,8 @@ Servers with anti-xray (Paper engine modes, Orebfuscator) never send hidden ores
 
 It needs the world seed of the server (setting `seed`, remembered per server). In singleplayer the real seed is read automatically. On servers the client also tries to find it: seeds you already know, the answer to `/seed`, and a search of every 32-bit seed against the seed hash the server sends. A random 64-bit seed cannot be found this way.
 
+On a server of your own you do not need to be an operator: type `seed` (without the slash) in the server console and paste the answer into the seed box. The whole console line works too.
+
 The **Seed XRay tab** gathers everything in one page:
 
 - on/off switch and the state of the seed;

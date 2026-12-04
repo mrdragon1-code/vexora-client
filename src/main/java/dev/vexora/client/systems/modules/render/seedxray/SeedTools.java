@@ -6,19 +6,31 @@
 package dev.vexora.client.systems.modules.render.seedxray;
 
 import java.util.OptionalLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Pure helpers for the seed input and the seed check, kept free of game classes. */
 public final class SeedTools {
+    /**
+     * A seed as the game and a server console print it: {@code [123]}, or a whole line ending in {@code Seed: [123]}.
+     * Only the colon is asked for, as the word before it is translated.
+     */
+    private static final Pattern PRINTED = Pattern.compile("(?:.*:\\s*)?\\[\\s*(-?\\d+)\\s*]");
+
     private SeedTools() {
     }
 
-    /** Parses a seed the way the world creation screen does: a number is used as is, any other text is hashed. */
+    /**
+     * Parses a seed the way the world creation screen does: a number is used as is, any other text is hashed. A line
+     * copied from a server console counts as the number in it, or it would silently become a different seed.
+     */
     public static OptionalLong parseSeed(String text) {
         String trimmed = text.trim();
         if (trimmed.isEmpty()) return OptionalLong.empty();
 
+        Matcher printed = PRINTED.matcher(trimmed);
         try {
-            return OptionalLong.of(Long.parseLong(trimmed));
+            return OptionalLong.of(Long.parseLong(printed.matches() ? printed.group(1) : trimmed));
         } catch (NumberFormatException e) {
             return OptionalLong.of(trimmed.hashCode());
         }

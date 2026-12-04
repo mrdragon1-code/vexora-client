@@ -743,7 +743,7 @@ public class SeedXray extends Module {
                 } else if (current.isFinished()) {
                     search = null;
                     autoState = AutoState.FAILED;
-                    info("Seed not found: it is not a 32-bit seed, or the server hides its seed hash. Enter it manually.");
+                    info("Seed not found: it is not a 32-bit seed, or the server hides its seed hash. Enter it manually. On your own server, run 'seed' in its console and paste the answer.");
                 }
             }
             default -> {
@@ -1251,7 +1251,7 @@ public class SeedXray extends Module {
 
         if (activeSeed.isEmpty()) {
             if (autoState == AutoState.FAILED) {
-                return new StatusView("Seed not found", "It is probably a long random seed. Ask the server owner, then type it below and press Set.", RED);
+                return new StatusView("Seed not found", "Probably a long random seed. Your server: run seed in its console, paste the answer below, press Set. Else ask the owner.", RED);
             }
             return new StatusView("No seed yet", "Press Detect automatically, or type the seed below and press Set.", RED);
         }
