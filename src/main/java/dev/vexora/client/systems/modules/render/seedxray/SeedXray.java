@@ -277,7 +277,7 @@ public class SeedXray extends Module {
     private boolean hintShown;
 
     public SeedXray() {
-        super(Categories.Render, "seed-xray", "Marks ores predicted from the world seed. Works on servers whose anti-xray hides ores from the client.", "ore-sim", "seed-esp");
+        super(Categories.XRay, "seed-xray", "Marks ores predicted from the world seed. Works on servers whose anti-xray hides ores from the client.", "ore-sim", "seed-esp");
 
         for (OreCategory category : OreCategory.values()) {
             boolean defaultOn = category == OreCategory.DIAMOND || category == OreCategory.EMERALD || category == OreCategory.ANCIENT_DEBRIS

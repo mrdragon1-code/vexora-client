@@ -11,6 +11,8 @@ import dev.vexora.client.utils.render.DisplayItemUtils;
 import net.minecraft.world.item.Items;
 
 public class Categories {
+    /** Everything that finds ores, blocks and bases. A window of its own: further down Render and World it was off the screen. */
+    public static final Category XRay = new Category("XRay", () -> DisplayItemUtils.toStack(Items.DIAMOND_ORE));
     public static final Category Combat = new Category("Combat", () -> DisplayItemUtils.toStack(Items.GOLDEN_SWORD));
     public static final Category Player = new Category("Player", () -> DisplayItemUtils.toStack(Items.ARMOR_STAND));
     public static final Category Movement = new Category("Movement", () -> DisplayItemUtils.toStack(Items.DIAMOND_BOOTS));
@@ -24,6 +26,7 @@ public class Categories {
         REGISTERING = true;
 
         // Vexora
+        Modules.registerCategory(XRay);
         Modules.registerCategory(Combat);
         Modules.registerCategory(Player);
         Modules.registerCategory(Movement);

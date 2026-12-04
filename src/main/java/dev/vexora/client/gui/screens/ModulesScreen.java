@@ -284,14 +284,13 @@ public class ModulesScreen extends TabScreen {
                 double windowWidth = getWindowWidth();
                 double windowHeight = getWindowHeight();
 
-                if (x + cell.width > windowWidth) {
-                    x = x + pad;
-                    y += h;
-                }
+                cell.width = cell.widget().width;
+                cell.height = cell.widget().height;
 
-                if (x > windowWidth) {
-                    x = windowWidth / 2.0 - cell.width / 2.0;
-                    if (x < 0) x = 0;
+                // A window that no longer fits in the row stays on screen, a step lower, over the end of it
+                if (x + cell.width > windowWidth) {
+                    x = Math.max(0, windowWidth - cell.width);
+                    y += h;
                 }
                 if (y > windowHeight) {
                     y = windowHeight / 2.0 - cell.height / 2.0;
@@ -300,9 +299,6 @@ public class ModulesScreen extends TabScreen {
 
                 cell.x = x;
                 cell.y = y;
-
-                cell.width = cell.widget().width;
-                cell.height = cell.widget().height;
 
                 cell.alignWidget();
 

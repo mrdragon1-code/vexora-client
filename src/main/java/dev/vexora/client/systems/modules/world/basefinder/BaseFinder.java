@@ -260,7 +260,7 @@ public class BaseFinder extends Module {
     private long bannerUntil;
 
     public BaseFinder() {
-        super(Categories.World, "base-finder", "Finds possible player bases around you from their storage, furnaces and beds.");
+        super(Categories.XRay, "base-finder", "Finds possible player bases around you from their storage, furnaces and beds.");
 
         count(Kind.CHEST, "chests", "Chests, trapped and copper chests.");
         count(Kind.BARREL, "barrels", "Barrels.");

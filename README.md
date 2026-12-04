@@ -12,7 +12,7 @@ Vexora is a standalone fork, not a Meteor addon. You do not need Meteor Client, 
 
 1. Create a Fabric profile for Minecraft 26.3 (Fabric Loader 0.19.5 or newer, Java 25).
 2. Put the Vexora jar from the release into the `mods` folder. It is the only file needed; [Fabric API](https://modrinth.com/mod/fabric-api) is not required, and having it there as well is fine.
-3. In game, press **Right Shift** to open the GUI. The **Seed XRay** and **Base Finder** tabs are in the top bar, and the Discord icon at its end opens the server.
+3. In game, press **Right Shift** to open the GUI. The **Seed XRay** and **Base Finder** tabs are in the top bar, and the Discord icon at its end opens the server. Among the module windows, **XRay** holds everything that finds ores, blocks and bases: `seed-xray`, `xray`, `base-finder`, `stash-finder`, `block-esp`, `storage-esp` and `tunnel-esp`.
 
 ## Included mods
 
@@ -80,7 +80,7 @@ In one singleplayer test world the prediction found 98.1% of the real ores in th
 
 ## Base Finder
 
-Looks through the chunks around you for the blocks a player base is made of, and warns you in red when it finds a possible one. It has its own tab; the module is `base-finder` in *World*.
+Looks through the chunks around you for the blocks a player base is made of, and warns you in red when it finds a possible one. It has its own tab; the module is `base-finder` in *XRay*.
 
 - A place is reported when it has **2 of 3** (default) or **all 3** of: storage (chests, trapped and copper chests, barrels, shulker boxes), furnaces (blast furnaces and smokers too) and beds. Enchanting tables and bookshelves raise its score. Each kind can be switched off.
 - A **radius** slider from 1 to 32 chunks.
